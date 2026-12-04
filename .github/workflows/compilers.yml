@@ -84,3 +84,44 @@ jobs:
           name: ${{ matrix.target }}
           path: out/*
           compression-level: 0   # already .tar.xz / .zip
+
+  # Publishes the four packages as one GitHub Release once every target has built.
+  # Tag: gcc-<first 11 chars of the GCC ref>-clang-<Clang ref>; a rerun of the same refs replaces the assets.
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve tag
+        id: tag
+        run: |
+          . ./versions.env
+          G="${{ inputs.gcc_ref }}";   G="${G:-$GCC_REF}"
+          C="${{ inputs.clang_ref }}"; C="${C:-$CLANG_REF}"
+          TAG="gcc-$(printf %s "$G" | cut -c1-11 | tr '/' '-')-clang-$(printf %s "$C" | tr '/' '-')"
+          { echo "tag=$TAG"; echo "gcc=$G"; echo "clang=$C"; } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          TAG="${{ steps.tag.outputs.tag }}"
+          NOTES="GCC fork (gcc-token-injection, branch token-injection): ${{ steps.tag.outputs.gcc }}
+          Clang fork (clang-token-injection): ${{ steps.tag.outputs.clang }}
+          Built by run ${{ github.run_id }} from ${{ github.sha }}.
+          Linux packages unpack to /opt (tar -C /opt -xf ...); Windows packages are x86_64 mingw-w64 UCRT zips."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --target "${{ github.sha }}" --title "$TAG" --notes "$NOTES"
+          fi
