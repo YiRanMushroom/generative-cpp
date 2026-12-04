@@ -47,7 +47,7 @@ RUN mkdir -p /dl \
 
 # What to build: a tag (ti-tNNN are the verified ones), a full commit hash or a branch.
 ARG CLANG_REPO=https://github.com/YiRanMushroom/clang-token-injection.git
-ARG CLANG_REF=ti-t052
+ARG CLANG_REF=ti-t053
 RUN git init -q /src/llvm-project \
  && git -C /src/llvm-project fetch -q --depth 1 "$CLANG_REPO" "$CLANG_REF" \
  && git -C /src/llvm-project checkout -q --detach FETCH_HEAD \
