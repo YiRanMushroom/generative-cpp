@@ -50,11 +50,14 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # Live Ubuntu archive in CI: snapshot.ubuntu.com answers parallel jobs with 503s.
+      # Local builds keep the pinned snapshot by default.
       - name: Build ${{ matrix.target }}
         run: |
           docker buildx build \
             -f docker/${{ matrix.target }}.Dockerfile \
             --build-arg ${{ steps.ref.outputs.arg }}="${{ steps.ref.outputs.ref }}" \
+            --build-arg APT_SNAPSHOT= \
             --output type=local,dest=out \
             docker
           ls -l out

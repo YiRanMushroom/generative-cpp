@@ -19,7 +19,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ca-certificates is installed from the live archive first: the snapshot service is https only.
 ARG APT_SNAPSHOT=20261201T000000Z
 # hadolint ignore=DL3008
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
+ && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
  && rm -rf /var/lib/apt/lists/*
 

@@ -19,7 +19,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG APT_SNAPSHOT=20261201T000000Z
 # clang-20 builds the native tablegens; the cross compiler is llvm-mingw's clang.
 # hadolint ignore=DL3008
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
+ && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
  && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 libc6-dev libstdc++-13-dev binutils \
@@ -46,7 +47,7 @@ RUN mkdir -p /dl \
 
 # What to build: a tag (ti-tNNN are the verified ones), a full commit hash or a branch.
 ARG CLANG_REPO=https://github.com/YiRanMushroom/clang-token-injection.git
-ARG CLANG_REF=ti-t050
+ARG CLANG_REF=ti-t052
 RUN git init -q /src/llvm-project \
  && git -C /src/llvm-project fetch -q --depth 1 "$CLANG_REPO" "$CLANG_REF" \
  && git -C /src/llvm-project checkout -q --detach FETCH_HEAD \

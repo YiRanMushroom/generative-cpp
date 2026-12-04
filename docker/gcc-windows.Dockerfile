@@ -17,7 +17,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ca-certificates comes from the live archive first: the snapshot service is https only.
 ARG APT_SNAPSHOT=20261201T000000Z
 # hadolint ignore=DL3008
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
+ && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
  && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential flex bison m4 texinfo git curl xz-utils bzip2 patch zip file \

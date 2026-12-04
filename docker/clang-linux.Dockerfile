@@ -20,7 +20,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ca-certificates comes from the live archive first: the snapshot service is https only.
 ARG APT_SNAPSHOT=20261201T000000Z
 # hadolint ignore=DL3008
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
+ && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
  && rm -rf /var/lib/apt/lists/*
 
@@ -45,7 +46,7 @@ ENV PATH=/opt/cmake/bin:$PATH
 
 # What to build: a tag (ti-tNNN are the verified ones), a full commit hash or a branch.
 ARG CLANG_REPO=https://github.com/YiRanMushroom/clang-token-injection.git
-ARG CLANG_REF=ti-t050
+ARG CLANG_REF=ti-t052
 RUN git init -q /src/llvm-project \
  && git -C /src/llvm-project fetch -q --depth 1 "$CLANG_REPO" "$CLANG_REF" \
  && git -C /src/llvm-project checkout -q --detach FETCH_HEAD \
