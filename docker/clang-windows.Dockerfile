@@ -23,8 +23,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
  && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 libc6-dev libstdc++-13-dev binutils \
-      cmake ninja-build python3 git curl xz-utils zip \
+      ninja-build python3 git curl xz-utils zip \
  && rm -rf /var/lib/apt/lists/*
+
+# LLVM needs CMake >= 3.31; Ubuntu 24.04 has 3.28. Official Kitware build, sha256-checked.
+ARG CMAKE_VERSION=3.31.10
+ARG CMAKE_SHA256=3cb3dd247b6a1de2d0f4b20c6fd4326c9024e894cebc9dc8699758887e566ca7
+RUN curl -fsSL --retry 3 -o /tmp/cmake.tar.gz \
+      https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz \
+ && echo "$CMAKE_SHA256  /tmp/cmake.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/cmake && tar -C /opt/cmake --strip-components=1 -xzf /tmp/cmake.tar.gz \
+ && rm /tmp/cmake.tar.gz
+ENV PATH=/opt/cmake/bin:$PATH
 
 # Pinned llvm-mingw release (the script checks the same sha256 again).
 ARG LLVM_MINGW=llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64

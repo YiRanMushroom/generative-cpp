@@ -30,8 +30,18 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 llvm-20 libc6-dev libstdc++-13-dev binutils \
-      cmake ninja-build python3 git xz-utils zlib1g-dev \
+      ninja-build python3 git curl xz-utils zlib1g-dev \
  && rm -rf /var/lib/apt/lists/*
+
+# LLVM needs CMake >= 3.31; Ubuntu 24.04 has 3.28. Official Kitware build, sha256-checked.
+ARG CMAKE_VERSION=3.31.10
+ARG CMAKE_SHA256=3cb3dd247b6a1de2d0f4b20c6fd4326c9024e894cebc9dc8699758887e566ca7
+RUN curl -fsSL --retry 3 -o /tmp/cmake.tar.gz \
+      https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz \
+ && echo "$CMAKE_SHA256  /tmp/cmake.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/cmake && tar -C /opt/cmake --strip-components=1 -xzf /tmp/cmake.tar.gz \
+ && rm /tmp/cmake.tar.gz
+ENV PATH=/opt/cmake/bin:$PATH
 
 # What to build: a tag (ti-tNNN are the verified ones), a full commit hash or a branch.
 ARG CLANG_REPO=https://github.com/YiRanMushroom/clang-token-injection.git
