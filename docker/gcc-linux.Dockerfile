@@ -69,7 +69,7 @@ RUN SHA=$(git -C /src/gcc rev-parse --short=11 HEAD) \
 # Runnable image: the installed tree plus the system assembler, linker and C library headers.
 FROM base AS image
 # hadolint ignore=DL3008
-RUN apt-get update && apt-get install -y --no-install-recommends binutils libc6-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends binutils libc6-dev libgmp10 libmpfr6 libmpc3 zlib1g \
  && rm -rf /var/lib/apt/lists/*
 ARG PREFIX=/opt/gcc-token-injection
 COPY --from=build ${PREFIX} ${PREFIX}
