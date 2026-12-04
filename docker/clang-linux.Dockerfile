@@ -1,0 +1,100 @@
+# syntax=docker/dockerfile:1
+#
+# Clang fork with C++ token injection, built for x86_64-linux-gnu hosts with clang + lld.
+# RelWithDebInfo with -O2 -gline-tables-only (as the tag builds), X86 target, static LLVM/Clang
+# libraries (one self-contained clang binary), libc++/libc++abi/libunwind built with the new
+# clang via LLVM_ENABLE_RUNTIMES, and the tag builds' defaults for assertions and the bytecode
+# constant interpreter.
+#
+#   docker build -f docker/clang-linux.Dockerfile --output type=local,dest=out docker
+#       -> out/clang-token-injection-<hash>-x86_64-linux-gnu.tar.xz
+#   docker build -f docker/clang-linux.Dockerfile --target image -t clang-ti docker
+#       -> runnable image with the compiler in /opt/clang-token-injection
+#
+# ubuntu:24.04 as of 2026-12-03 (multi-arch index digest from Docker Hub).
+ARG BASE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+
+FROM ${BASE} AS base
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# Ubuntu packages from snapshot.ubuntu.com at this point in time (empty: the live archive).
+# ca-certificates comes from the live archive first: the snapshot service is https only.
+ARG APT_SNAPSHOT=20261201T000000Z
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+ && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
+ && rm -rf /var/lib/apt/lists/*
+
+FROM base AS build
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# clang-20/lld-20 from noble-updates (the tag builds use clang 20 too).
+# hadolint ignore=DL3008
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      clang-20 lld-20 llvm-20 libc6-dev libstdc++-13-dev binutils \
+      cmake ninja-build python3 git xz-utils zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+# What to build: a tag (ti-tNNN are the verified ones), a full commit hash or a branch.
+ARG CLANG_REPO=https://github.com/YiRanMushroom/clang-token-injection.git
+ARG CLANG_REF=ti-t044
+RUN git init -q /src/llvm-project \
+ && git -C /src/llvm-project fetch -q --depth 1 "$CLANG_REPO" "$CLANG_REF" \
+ && git -C /src/llvm-project checkout -q --detach FETCH_HEAD \
+ && git -C /src/llvm-project log -1 --format='%H %cI'
+
+ARG JOBS=
+# Link jobs: a static RelWithDebInfo clang link needs several GB of RAM.
+ARG LINK_JOBS=1
+ARG ASSERTIONS=ON
+# Bytecode constant interpreter as the default evaluator (CLANG_USE_EXPERIMENTAL_CONST_INTERP).
+ARG CONST_INTERP=ON
+# 1: also build clang-tools-extra and package clangd.
+ARG CLANG_TOOLS_EXTRA=0
+ARG PREFIX=/opt/clang-token-injection
+RUN PROJECTS=clang COMPONENTS="clang;clang-resource-headers;runtimes" \
+ && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then PROJECTS="clang;clang-tools-extra"; COMPONENTS="$COMPONENTS;clangd"; fi \
+ && cmake -G Ninja -S /src/llvm-project/llvm -B /build \
+      -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+      -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -gline-tables-only -DNDEBUG" \
+      -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -gline-tables-only -DNDEBUG" \
+      -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+      -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 -DLLVM_USE_LINKER=lld \
+      -DLLVM_ENABLE_PROJECTS="$PROJECTS" \
+      -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind" \
+      -DLLVM_TARGETS_TO_BUILD=X86 \
+      -DLLVM_ENABLE_ASSERTIONS="$ASSERTIONS" \
+      -DCLANG_USE_EXPERIMENTAL_CONST_INTERP="$CONST_INTERP" \
+      -DBUILD_SHARED_LIBS=OFF \
+      -DLLVM_DISTRIBUTION_COMPONENTS="$COMPONENTS" \
+      -DLLVM_OPTIMIZED_TABLEGEN=ON -DLLVM_PARALLEL_LINK_JOBS="$LINK_JOBS" \
+      -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+      -DLLVM_INCLUDE_DOCS=OFF \
+      -DLLVM_ENABLE_ZLIB=ON -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
+      -DCLANG_ENABLE_CIR=OFF -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_OBJC_REWRITER=OFF \
+ && ninja -C /build -j"${JOBS:-$(nproc)}" install-distribution \
+ && { echo "clang source commit: $(git -C /src/llvm-project log -1 --format='%H %cI')"; \
+      echo "host/target: x86_64-linux-gnu; RelWithDebInfo (-O2 -gline-tables-only); assertions $ASSERTIONS;"; \
+      echo "CLANG_USE_EXPERIMENTAL_CONST_INTERP=$CONST_INTERP; projects $PROJECTS; runtimes libcxx;libcxxabi;libunwind"; \
+      echo "built by docker/clang-linux.Dockerfile"; } > "$PREFIX/BUILD-INFO.txt" \
+ && rm -rf /build
+
+# Tarball with reproducible metadata (sorted names, commit time, numeric root owner).
+RUN SHA=$(git -C /src/llvm-project rev-parse --short=12 HEAD) \
+ && EPOCH=$(git -C /src/llvm-project log -1 --format=%ct) \
+ && mkdir -p /out \
+ && tar -C "$(dirname "$PREFIX")" --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner \
+      -cf - "$(basename "$PREFIX")" | xz -T0 -6 > "/out/clang-token-injection-$SHA-x86_64-linux-gnu.tar.xz" \
+ && ls -l /out
+
+# Runnable image: the installed tree plus binutils (ld), the C library and libstdc++ (the
+# packaged libc++ is the alternative: -stdlib=libc++).
+FROM base AS image
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends binutils libc6-dev libstdc++-13-dev \
+ && rm -rf /var/lib/apt/lists/*
+ARG PREFIX=/opt/clang-token-injection
+COPY --from=build ${PREFIX} ${PREFIX}
+ENV PATH=${PREFIX}/bin:${PATH}
+
+# Default (last) stage: only the tarball, for --output type=local.
+FROM scratch AS artifact
+COPY --from=build /out/ /

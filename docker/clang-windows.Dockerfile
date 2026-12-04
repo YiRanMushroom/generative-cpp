@@ -1,0 +1,55 @@
+# syntax=docker/dockerfile:1
+#
+# Clang fork with C++ token injection for Windows hosts (x86_64-w64-mingw32, UCRT), built with
+# the fork's own script clang/utils/token-injection/win/build-win.sh (RUNTIMES=llvm-mingw): the
+# pinned llvm-mingw release cross-compiles clang + lld, and its mingw-w64 UCRT sysroot, libc++
+# and compiler-rt go into the zip. Settings (Release, stripped, assertions on, bytecode constant
+# interpreter) are the script's.
+#
+#   docker build -f docker/clang-windows.Dockerfile --output type=local,dest=out docker
+#       -> out/clang-token-injection-<hash>-x86_64-w64-mingw32-ucrt.zip
+#
+# ubuntu:24.04 as of 2026-12-03 (multi-arch index digest from Docker Hub).
+ARG BASE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+
+FROM ${BASE} AS build
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# Ubuntu packages from snapshot.ubuntu.com at this point in time (empty: the live archive).
+# ca-certificates comes from the live archive first: the snapshot service is https only.
+ARG APT_SNAPSHOT=20261201T000000Z
+# clang-20 builds the native tablegens; the cross compiler is llvm-mingw's clang.
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+ && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
+ && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      clang-20 lld-20 libc6-dev libstdc++-13-dev binutils \
+      cmake ninja-build python3 git curl xz-utils zip \
+ && rm -rf /var/lib/apt/lists/*
+
+# Pinned llvm-mingw release (the script checks the same sha256 again).
+ARG LLVM_MINGW=llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64
+ARG LLVM_MINGW_SHA256=a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b
+RUN mkdir -p /dl \
+ && curl -fsSL --retry 3 -o /dl/$LLVM_MINGW.tar.xz \
+      https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/$LLVM_MINGW.tar.xz \
+ && echo "$LLVM_MINGW_SHA256  /dl/$LLVM_MINGW.tar.xz" | sha256sum -c
+
+# What to build: a tag (ti-tNNN are the verified ones), a full commit hash or a branch.
+ARG CLANG_REPO=https://github.com/YiRanMushroom/clang-token-injection.git
+ARG CLANG_REF=ti-t044
+RUN git init -q /src/llvm-project \
+ && git -C /src/llvm-project fetch -q --depth 1 "$CLANG_REPO" "$CLANG_REF" \
+ && git -C /src/llvm-project checkout -q --detach FETCH_HEAD \
+ && git -C /src/llvm-project log -1 --format='%H %cI'
+
+ARG JOBS=
+# The work dir is removed in the same step (only the zip is kept), so the layer stays small.
+# On a failure the script prints the tail of the failing step's log.
+RUN W=/work J=${JOBS:-$(nproc)} HOST_CC=clang-20 HOST_CXX=clang++-20 \
+      LLVM_MINGW_TARBALL=/dl/$LLVM_MINGW.tar.xz \
+      bash /src/llvm-project/clang/utils/token-injection/win/build-win.sh /src/llvm-project \
+ && mkdir -p /out && cp /work/clang-token-injection-*.zip /out/ && rm -rf /work && ls -l /out
+
+# Default (last) stage: only the zip, for --output type=local.
+FROM scratch AS artifact
+COPY --from=build /out/ /

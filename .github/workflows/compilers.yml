@@ -1,0 +1,83 @@
+# Builds the two token-injection compilers for Linux and Windows hosts (docker/*.Dockerfile),
+# smoke-tests the Linux packages, and uploads all four as artifacts.
+#
+# Standard GitHub-hosted runner: 4 cores, 16 GB RAM, about 14 GB free disk (about 45 GB after
+# the "Free disk space" step). The Clang Linux build links with one job to stay within 16 GB.
+name: compilers
+
+on:
+  push:
+    branches: [main]
+    paths: [versions.env, docker/**, .github/workflows/compilers.yml]
+  workflow_dispatch:
+    inputs:
+      gcc_ref:
+        description: GCC fork commit/tag/branch (empty = versions.env)
+        default: ""
+      clang_ref:
+        description: Clang fork tag/commit/branch (empty = versions.env)
+        default: ""
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [gcc-linux, gcc-windows, clang-linux, clang-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve source ref
+        id: ref
+        run: |
+          . ./versions.env
+          case "${{ matrix.target }}" in
+            gcc-*)   ARG=GCC_REF;   REF="${{ inputs.gcc_ref }}";   REF="${REF:-$GCC_REF}" ;;
+            clang-*) ARG=CLANG_REF; REF="${{ inputs.clang_ref }}"; REF="${REF:-$CLANG_REF}" ;;
+          esac
+          { echo "arg=$ARG"; echo "ref=$REF"; } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      # Removes preinstalled toolchains the build does not use.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy
+          sudo docker image prune --all --force
+          df -h /
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.target }}
+        run: |
+          docker buildx build \
+            -f docker/${{ matrix.target }}.Dockerfile \
+            --build-arg ${{ steps.ref.outputs.arg }}="${{ steps.ref.outputs.ref }}" \
+            --output type=local,dest=out \
+            docker
+          ls -l out
+
+      - name: Smoke test (Linux packages)
+        if: endsWith(matrix.target, '-linux')
+        run: |
+          sudo tar -C /opt -xf out/*.tar.xz
+          case "${{ matrix.target }}" in
+            gcc-linux)
+              CXX=/opt/gcc-token-injection/bin/g++
+              $CXX --version
+              $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h ;;
+            clang-linux)
+              CXX=/opt/clang-token-injection/bin/clang++
+              $CXX --version
+              $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h
+              $CXX -std=c++26 -freflection -stdlib=libc++ docker/smoke/hello.cpp -o h2
+              LD_LIBRARY_PATH=/opt/clang-token-injection/lib/x86_64-unknown-linux-gnu ./h2 ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: out/*
+          compression-level: 0   # already .tar.xz / .zip
