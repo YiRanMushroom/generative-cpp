@@ -32,7 +32,10 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 llvm-20 libc6-dev libstdc++-13-dev binutils \
       ninja-build python3 git curl xz-utils zlib1g-dev \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -sf /usr/bin/ld.lld-20 /usr/bin/ld.lld
+# The runtimes are configured with the freshly built clang and -fuse-ld=lld, which looks
+# for an unversioned ld.lld; lld-20 only installs ld.lld-20.
 
 # LLVM needs CMake >= 3.31; Ubuntu 24.04 has 3.28. Official Kitware build, sha256-checked.
 ARG CMAKE_VERSION=3.31.10
