@@ -1,5 +1,6 @@
 # Builds the two token-injection compilers for Linux and Windows hosts (docker/*.Dockerfile),
-# smoke-tests the Linux packages, and uploads all four as artifacts.
+# smoke-tests the Linux packages and (on windows-latest) the Clang Windows package, and uploads
+# all four as artifacts.
 #
 # Standard GitHub-hosted runner: 4 cores, 16 GB RAM, about 14 GB free disk (about 45 GB after
 # the "Free disk space" step). The Clang Linux build links with one job to stay within 16 GB.
@@ -84,6 +85,58 @@ jobs:
           name: ${{ matrix.target }}
           path: out/*
           compression-level: 0   # already .tar.xz / .zip
+
+  # Smoke tests of the Clang Windows package from this run on a Windows runner with Visual Studio:
+  # clang/utils/token-injection/win/smoke-win.ps1 from the Clang fork at the same ref (the tests in
+  # smoke-tests.txt, the MSVC-ABI native one included). Fails the run when it fails; the release
+  # does not wait for it.
+  clang-windows-smoke:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: versions.env
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve Clang ref
+        id: ref
+        shell: bash
+        run: |
+          . ./versions.env
+          C="${{ inputs.clang_ref }}"; C="${C:-$CLANG_REF}"
+          echo "ref=$C" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the tests
+        uses: actions/checkout@v4
+        with:
+          repository: YiRanMushroom/clang-token-injection
+          ref: ${{ steps.ref.outputs.ref }}
+          path: clang-src
+          sparse-checkout: |
+            clang/test
+            clang/utils/token-injection
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: clang-windows
+          path: dist
+
+      - name: Unpack
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-ChildItem dist\*.zip | Select-Object -First 1).FullName pkg
+          $prefix = (Get-ChildItem pkg -Directory | Select-Object -First 1).FullName
+          "PREFIX=$prefix" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          & "$prefix\bin\clang++.exe" --version
+
+      - name: Smoke tests
+        shell: pwsh
+        run: |
+          & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test
+          exit $LASTEXITCODE
 
   # Publishes the four packages as one GitHub Release once every target has built.
   # Tag: gcc-<first 11 chars of the GCC ref>-clang-<Clang ref>; a rerun of the same refs replaces the assets.
