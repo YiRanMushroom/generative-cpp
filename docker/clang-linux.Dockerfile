@@ -61,10 +61,10 @@ ARG LINK_JOBS=1
 ARG ASSERTIONS=ON
 # Bytecode constant interpreter as the default evaluator (CLANG_USE_EXPERIMENTAL_CONST_INTERP).
 ARG CONST_INTERP=ON
-# 1: also build clang-tools-extra and package clangd.
-ARG CLANG_TOOLS_EXTRA=0
+# 1: also build clang-tools-extra and package clangd (debug info stripped from clangd; clang keeps its line tables).
+ARG CLANG_TOOLS_EXTRA=1
 ARG PREFIX=/opt/clang-token-injection
-RUN PROJECTS=clang COMPONENTS="clang;clang-resource-headers;runtimes" \
+RUN PROJECTS=clang COMPONENTS="clang;clang-native-helper;clang-resource-headers;runtimes" \
  && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then PROJECTS="clang;clang-tools-extra"; COMPONENTS="$COMPONENTS;clangd"; fi \
  && cmake -G Ninja -S /src/llvm-project/llvm -B /build \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -85,6 +85,7 @@ RUN PROJECTS=clang COMPONENTS="clang;clang-resource-headers;runtimes" \
       -DLLVM_ENABLE_ZLIB=ON -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
       -DCLANG_ENABLE_CIR=OFF -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_OBJC_REWRITER=OFF \
  && ninja -C /build -j"${JOBS:-$(nproc)}" install-distribution \
+ && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then llvm-strip-20 --strip-debug "$PREFIX/bin/clangd"; fi \
  && { echo "clang source commit: $(git -C /src/llvm-project log -1 --format='%H %cI')"; \
       echo "host/target: x86_64-linux-gnu; RelWithDebInfo (-O2 -gline-tables-only); assertions $ASSERTIONS;"; \
       echo "CLANG_USE_EXPERIMENTAL_CONST_INTERP=$CONST_INTERP; projects $PROJECTS; runtimes libcxx;libcxxabi;libunwind"; \
