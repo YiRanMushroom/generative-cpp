@@ -1,6 +1,6 @@
-# Builds the two Generative C++ (gcpp) compilers for Linux and Windows hosts (docker/*.Dockerfile),
-# smoke-tests the Linux packages and (on windows-latest) the Clang Windows package, and uploads
-# all four as artifacts.
+# Builds the Generative C++ (gcpp) Clang compiler for Linux and Windows hosts
+# (docker/clang-*.Dockerfile), smoke-tests the Linux package and (on windows-latest) the Windows
+# package, uploads both as artifacts and publishes them as a GitHub Release.
 #
 # Standard GitHub-hosted runner: 4 cores, 16 GB RAM, about 14 GB free disk (about 45 GB after
 # the "Free disk space" step). The Clang Linux build links with one job to stay within 16 GB.
@@ -12,9 +12,6 @@ on:
     paths: [versions.env, docker/**, .github/workflows/compilers.yml]
   workflow_dispatch:
     inputs:
-      gcc_ref:
-        description: GCC fork commit/tag/branch (empty = versions.env)
-        default: ""
       clang_ref:
         description: Clang fork tag/commit/branch (empty = versions.env)
         default: ""
@@ -24,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [gcc-linux, gcc-windows, clang-linux, clang-windows]
+        target: [clang-linux, clang-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -34,11 +31,8 @@ jobs:
         id: ref
         run: |
           . ./versions.env
-          case "${{ matrix.target }}" in
-            gcc-*)   ARG=GCC_REF;   REF="${{ inputs.gcc_ref }}";   REF="${REF:-$GCC_REF}" ;;
-            clang-*) ARG=CLANG_REF; REF="${{ inputs.clang_ref }}"; REF="${REF:-$CLANG_REF}" ;;
-          esac
-          { echo "arg=$ARG"; echo "ref=$REF"; } >> "$GITHUB_OUTPUT"
+          REF="${{ inputs.clang_ref }}"; REF="${REF:-$CLANG_REF}"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
       # Removes preinstalled toolchains the build does not use.
@@ -52,36 +46,26 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       # Live Ubuntu archive in CI: snapshot.ubuntu.com answers parallel jobs with 503s.
-      # Local builds keep the pinned snapshot by default. gcc-windows keeps its pin in CI too:
-      # it pulls glibc-dependent packages that 404 on the live mirrors while an update rolls out.
+      # Local builds keep the pinned snapshot by default.
       - name: Build ${{ matrix.target }}
         run: |
-          SNAP=(--build-arg APT_SNAPSHOT=)
-          if [ "${{ matrix.target }}" = gcc-windows ]; then SNAP=(); fi
           docker buildx build \
             -f docker/${{ matrix.target }}.Dockerfile \
-            --build-arg ${{ steps.ref.outputs.arg }}="${{ steps.ref.outputs.ref }}" \
-            "${SNAP[@]}" \
+            --build-arg CLANG_REF="${{ steps.ref.outputs.ref }}" \
+            --build-arg APT_SNAPSHOT= \
             --output type=local,dest=out \
             docker
           ls -l out
 
-      - name: Smoke test (Linux packages)
-        if: endsWith(matrix.target, '-linux')
+      - name: Smoke test (Linux package)
+        if: matrix.target == 'clang-linux'
         run: |
           sudo tar -C /opt -xf out/*.tar.xz
-          case "${{ matrix.target }}" in
-            gcc-linux)
-              CXX=/opt/gcpp-gcc-linux-x86_64/bin/g++
-              $CXX --version
-              $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h ;;
-            clang-linux)
-              CXX=/opt/gcpp-clang-linux-x86_64/bin/clang++
-              $CXX --version
-              $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h
-              $CXX -std=c++26 -freflection -stdlib=libc++ docker/smoke/hello.cpp -o h2
-              LD_LIBRARY_PATH=/opt/gcpp-clang-linux-x86_64/lib/x86_64-unknown-linux-gnu ./h2 ;;
-          esac
+          CXX=/opt/gcpp-clang-linux-x86_64/bin/clang++
+          $CXX --version
+          $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h
+          $CXX -std=c++26 -freflection -stdlib=libc++ docker/smoke/hello.cpp -o h2
+          LD_LIBRARY_PATH=/opt/gcpp-clang-linux-x86_64/lib/x86_64-unknown-linux-gnu ./h2
 
       - uses: actions/upload-artifact@v4
         with:
@@ -141,8 +125,8 @@ jobs:
           & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test
           exit $LASTEXITCODE
 
-  # Publishes the four packages as one GitHub Release once every target has built.
-  # Tag: gcc-<first 11 chars of the GCC ref>-clang-<Clang ref>; a rerun of the same refs replaces the assets.
+  # Publishes the two packages as one GitHub Release once both targets have built.
+  # Tag: clang-<Clang ref> (e.g. clang-ti-t178); a rerun of the same ref replaces the assets.
   release:
     needs: build
     runs-on: ubuntu-24.04
@@ -155,10 +139,9 @@ jobs:
         id: tag
         run: |
           . ./versions.env
-          G="${{ inputs.gcc_ref }}";   G="${G:-$GCC_REF}"
           C="${{ inputs.clang_ref }}"; C="${C:-$CLANG_REF}"
-          TAG="gcc-$(printf %s "$G" | cut -c1-11 | tr '/' '-')-clang-$(printf %s "$C" | tr '/' '-')"
-          { echo "tag=$TAG"; echo "gcc=$G"; echo "clang=$C"; } >> "$GITHUB_OUTPUT"
+          TAG="clang-$(printf %s "$C" | tr '/' '-')"
+          { echo "tag=$TAG"; echo "clang=$C"; } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v4
@@ -172,11 +155,10 @@ jobs:
         run: |
           ls -l dist
           TAG="${{ steps.tag.outputs.tag }}"
-          NOTES="Generative C++ (gcpp) compilers.
-          GCC fork (gcc-token-injection, branch token-injection): ${{ steps.tag.outputs.gcc }}
+          NOTES="Generative C++ (gcpp) Clang compiler.
           Clang fork (clang-token-injection): ${{ steps.tag.outputs.clang }}
           Built by run ${{ github.run_id }} from ${{ github.sha }}.
-          Linux packages unpack to /opt (tar -C /opt -xf ...); Windows packages are x86_64 mingw-w64 UCRT zips."
+          The Linux package unpacks to /opt (tar -C /opt -xf ...); the Windows package is an x86_64 mingw-w64 UCRT zip."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
