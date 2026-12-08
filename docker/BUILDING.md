@@ -41,7 +41,7 @@ metadata were not audited for that).
 ## Prerequisites
 
 - Docker with BuildKit (Docker Desktop, or Docker Engine 23+ / `docker buildx`), on an x86_64 host.
-- Network access (Docker Hub, GitHub, ftp.gnu.org, sourceforge.net, snapshot.ubuntu.com).
+- Network access (Docker Hub, GitHub, ftp.gnu.org (fallbacks: ftpmirror.gnu.org, mirrors.kernel.org), sourceforge.net, snapshot.ubuntu.com).
 - Disk and time per target: see the table below. RAM: 16 GB is enough with the defaults.
 
 ## One command per target

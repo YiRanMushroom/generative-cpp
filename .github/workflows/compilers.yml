@@ -52,13 +52,16 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       # Live Ubuntu archive in CI: snapshot.ubuntu.com answers parallel jobs with 503s.
-      # Local builds keep the pinned snapshot by default.
+      # Local builds keep the pinned snapshot by default. gcc-windows keeps its pin in CI too:
+      # it pulls glibc-dependent packages that 404 on the live mirrors while an update rolls out.
       - name: Build ${{ matrix.target }}
         run: |
+          SNAP=(--build-arg APT_SNAPSHOT=)
+          if [ "${{ matrix.target }}" = gcc-windows ]; then SNAP=(); fi
           docker buildx build \
             -f docker/${{ matrix.target }}.Dockerfile \
             --build-arg ${{ steps.ref.outputs.arg }}="${{ steps.ref.outputs.ref }}" \
-            --build-arg APT_SNAPSHOT= \
+            "${SNAP[@]}" \
             --output type=local,dest=out \
             docker
           ls -l out

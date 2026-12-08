@@ -30,10 +30,16 @@ RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
 ENV BINUTILS=binutils-2.47 MINGW=mingw-w64-v14.0.0 GMP=gmp-6.3.0 MPFR=mpfr-4.2.2 MPC=mpc-1.4.1
 WORKDIR /work/src
 # hadolint ignore=SC2086
-RUN curl -fsSL --retry 3 -o $BINUTILS.tar.xz https://ftp.gnu.org/gnu/binutils/$BINUTILS.tar.xz \
- && curl -fsSL --retry 3 -o $GMP.tar.xz      https://ftp.gnu.org/gnu/gmp/$GMP.tar.xz \
- && curl -fsSL --retry 3 -o $MPFR.tar.xz     https://ftp.gnu.org/gnu/mpfr/$MPFR.tar.xz \
- && curl -fsSL --retry 3 -o $MPC.tar.xz      https://ftp.gnu.org/gnu/mpc/$MPC.tar.xz \
+# GNU tarballs: ftp.gnu.org first, then the GNU mirror redirector and kernel.org's GNU mirror
+# (the sha256 check below makes any mirror as good as the origin).
+RUN gnu() { for m in https://ftp.gnu.org/gnu https://ftpmirror.gnu.org https://mirrors.kernel.org/gnu; do \
+        curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 -o "$2" "$m/$1/$2" && return 0; \
+        echo "download of $2 from $m failed, trying the next mirror" >&2; \
+      done; return 1; } \
+ && gnu binutils $BINUTILS.tar.xz \
+ && gnu gmp      $GMP.tar.xz \
+ && gnu mpfr     $MPFR.tar.xz \
+ && gnu mpc      $MPC.tar.xz \
  && curl -fsSL --retry 3 -o $MINGW.tar.bz2 \
       https://sourceforge.net/projects/mingw-w64/files/mingw-w64/mingw-w64-release/$MINGW.tar.bz2/download \
  && printf '%s  %s\n' \
