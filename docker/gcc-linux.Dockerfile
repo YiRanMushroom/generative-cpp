@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 #
-# GCC fork with C++ token injection, built for x86_64-linux-gnu hosts.
+# Generative C++ (gcpp): the GCC fork, built for x86_64-linux-gnu hosts.
 # Same configure as the release build (/opt/p3294/build-rel), but CFLAGS/CXXFLAGS="-O2 -g"
 # (optimized compiler with debug info).
 #
 #   docker build -f docker/gcc-linux.Dockerfile --output type=local,dest=out docker
-#       -> out/gcc-token-injection-<hash>-x86_64-linux-gnu.tar.xz
+#       -> out/gcpp-gcc-linux-x86_64.tar.xz
 #   docker build -f docker/gcc-linux.Dockerfile --target image -t gcc-ti docker
-#       -> runnable image with the compiler in /opt/gcc-token-injection
+#       -> runnable image with the compiler in /opt/gcpp-gcc-linux-x86_64
 #
 # ubuntu:24.04 as of 2026-12-03 (multi-arch index digest from Docker Hub).
 ARG BASE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
@@ -41,7 +41,7 @@ RUN git init -q /src/gcc \
  && git -C /src/gcc log -1 --format='%H %cI'
 
 ARG JOBS=
-ARG PREFIX=/opt/gcc-token-injection
+ARG PREFIX=/opt/gcpp-gcc-linux-x86_64
 ARG OPT_FLAGS="-O2 -g"
 # hadolint ignore=DL3003
 RUN SHA=$(git -C /src/gcc rev-parse --short=11 HEAD) \
@@ -64,7 +64,7 @@ RUN SHA=$(git -C /src/gcc rev-parse --short=11 HEAD) \
  && EPOCH=$(git -C /src/gcc log -1 --format=%ct) \
  && mkdir -p /out \
  && tar -C "$(dirname "$PREFIX")" --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner \
-      -cf - "$(basename "$PREFIX")" | xz -T0 -6 > "/out/gcc-token-injection-$SHA-x86_64-linux-gnu.tar.xz" \
+      -cf - "$(basename "$PREFIX")" | xz -T0 -6 > "/out/gcpp-gcc-linux-x86_64.tar.xz" \
  && ls -l /out
 
 # Runnable image: the installed tree plus the system assembler, linker and C library headers.
@@ -72,7 +72,7 @@ FROM base AS image
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends binutils libc6-dev libgmp10 libmpfr6 libmpc3 zlib1g \
  && rm -rf /var/lib/apt/lists/*
-ARG PREFIX=/opt/gcc-token-injection
+ARG PREFIX=/opt/gcpp-gcc-linux-x86_64
 COPY --from=build ${PREFIX} ${PREFIX}
 ENV PATH=${PREFIX}/bin:${PATH}
 

@@ -1,19 +1,19 @@
-# Docker builds of the token-injection compilers
+# Docker builds of the Generative C++ (gcpp) compilers
 
 Reproducible builds of the two compiler forks, each for Linux and Windows hosts:
 
 | File | Compiler | Host | Output |
 |---|---|---|---|
-| `gcc-linux.Dockerfile` | [GCC fork](https://github.com/YiRanMushroom/gcc-token-injection) (branch `token-injection`) | x86_64-linux-gnu | `gcc-token-injection-<hash>-x86_64-linux-gnu.tar.xz` |
-| `gcc-windows.Dockerfile` | same | x86_64-w64-mingw32 (UCRT) | `gcc-token-injection-<hash>-x86_64-w64-mingw32-ucrt.zip` |
-| `clang-linux.Dockerfile` | [Clang fork](https://github.com/YiRanMushroom/clang-token-injection) (tags `ti-tNNN`) | x86_64-linux-gnu | `clang-token-injection-<hash>-x86_64-linux-gnu.tar.xz` |
-| `clang-windows.Dockerfile` | same | x86_64-w64-mingw32 (UCRT) | `clang-token-injection-<hash>-x86_64-w64-mingw32-ucrt.zip` |
+| `gcc-linux.Dockerfile` | [GCC fork](https://github.com/YiRanMushroom/gcc-token-injection) (branch `token-injection`) | x86_64-linux-gnu | `gcpp-gcc-linux-x86_64.tar.xz` |
+| `gcc-windows.Dockerfile` | same | x86_64-w64-mingw32 (UCRT) | `gcpp-gcc-win64-ucrt.zip` |
+| `clang-linux.Dockerfile` | [Clang fork](https://github.com/YiRanMushroom/clang-token-injection) (tags `ti-tNNN`) | x86_64-linux-gnu | `gcpp-clang-linux-x86_64.tar.xz` |
+| `clang-windows.Dockerfile` | same | x86_64-w64-mingw32 (UCRT) | `gcpp-clang-win64-ucrt.zip` |
 
 What each build is:
 - **gcc-linux**: the release build's configure (`--enable-languages=c++ --disable-bootstrap
   --disable-multilib --disable-nls --enable-checking=release`, libsanitizer/libgomp/libitm/libvtv/
   libquadmath/libssp and LTO disabled), with `CFLAGS`/`CXXFLAGS="-O2 -g"` (build arg `OPT_FLAGS`).
-  Installed to `/opt/gcc-token-injection`; it uses the system's binutils and C library.
+  Installed to `/opt/gcpp-gcc-linux-x86_64`; it uses the system's binutils and C library.
 - **gcc-windows**: the steps of the project's original `build-win.sh` (in `gcc-windows/build-steps.sh`): a
   linux -> mingw-w64 UCRT cross toolchain from the same GCC source, then the Windows-hosted
   binutils 2.47 and GCC (gmp 6.3.0, mpfr 4.2.2, mpc 1.4.1, mingw-w64 v14.0.0 with the
@@ -23,7 +23,7 @@ What each build is:
   tag builds), X86 target, assertions on (`ASSERTIONS`), the bytecode constant interpreter as the
   default evaluator (`CONST_INTERP`, `CLANG_USE_EXPERIMENTAL_CONST_INTERP=ON` as the tag builds),
   `BUILD_SHARED_LIBS=OFF` (one self-contained `clang` binary), libc++/libc++abi/libunwind built
-  with the new clang (`LLVM_ENABLE_RUNTIMES`). Installed to `/opt/clang-token-injection`: clang,
+  with the new clang (`LLVM_ENABLE_RUNTIMES`). Installed to `/opt/gcpp-clang-linux-x86_64`: clang,
   clang++, the resource headers (with `<meta>`) and the runtimes. `--build-arg CLANG_TOOLS_EXTRA=1`
   also builds clang-tools-extra and packages `clangd`. The default C++ library stays libstdc++;
   use `-stdlib=libc++` for the packaged one.
@@ -100,10 +100,10 @@ Clang (Linux), with libstdc++ and with the packaged libc++:
       clang++ --version &&
       clang++ -std=c++26 -freflection /s/hello.cpp -o /tmp/h && /tmp/h &&
       clang++ -std=c++26 -freflection -stdlib=libc++ /s/hello.cpp -o /tmp/h2 &&
-      LD_LIBRARY_PATH=/opt/clang-token-injection/lib/x86_64-unknown-linux-gnu /tmp/h2'
+      LD_LIBRARY_PATH=/opt/gcpp-clang-linux-x86_64/lib/x86_64-unknown-linux-gnu /tmp/h2'
 
 From a tarball on any x86_64 Linux host: unpack it to `/opt` and use the same commands with
-`/opt/gcc-token-injection/bin/g++` or `/opt/clang-token-injection/bin/clang++`.
+`/opt/gcpp-gcc-linux-x86_64/bin/g++` or `/opt/gcpp-clang-linux-x86_64/bin/clang++`.
 
 Windows zips: unzip on Windows and run, from the unpacked directory,
 

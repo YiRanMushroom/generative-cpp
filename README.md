@@ -1,6 +1,6 @@
-# generative-cpp
+# Generative C++ (gcpp)
 
-Reproducible builds of the two experimental C++ compilers that implement token-sequence
+Reproducible builds of the two experimental C++ compilers of Generative C++ (gcpp) that implement token-sequence
 injection (P4380R1 "Token Sequence Injection" plus extensions) on top of C++26 reflection:
 
 | Compiler | Source |
@@ -16,7 +16,9 @@ by the Dockerfiles in [`docker/`](docker/). The exact source commits are pinned 
 
 The [compilers workflow](.github/workflows/compilers.yml) builds all four packages on every
 change to `versions.env` or `docker/`, smoke-tests the Linux ones, and uploads them as workflow
-artifacts. It can also be started by hand (Actions → compilers → Run workflow) with other refs.
+artifacts, and publishes them as a GitHub Release titled "Generative C++ (gcpp) <tag>"
+with the packages `gcpp-gcc-linux-x86_64.tar.xz`, `gcpp-gcc-win64-ucrt.zip`,
+`gcpp-clang-linux-x86_64.tar.xz` and `gcpp-clang-win64-ucrt.zip`. It can also be started by hand (Actions → compilers → Run workflow) with other refs.
 
 ## Building locally
 

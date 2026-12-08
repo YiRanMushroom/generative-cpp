@@ -1,15 +1,15 @@
 # syntax=docker/dockerfile:1
 #
-# Clang fork with C++ token injection, built for x86_64-linux-gnu hosts with clang + lld.
+# Generative C++ (gcpp): the Clang fork, built for x86_64-linux-gnu hosts with clang + lld.
 # RelWithDebInfo with -O2 -gline-tables-only (as the tag builds), X86 target, static LLVM/Clang
 # libraries (one self-contained clang binary), libc++/libc++abi/libunwind built with the new
 # clang via LLVM_ENABLE_RUNTIMES, and the tag builds' defaults for assertions and the bytecode
 # constant interpreter.
 #
 #   docker build -f docker/clang-linux.Dockerfile --output type=local,dest=out docker
-#       -> out/clang-token-injection-<hash>-x86_64-linux-gnu.tar.xz
+#       -> out/gcpp-clang-linux-x86_64.tar.xz
 #   docker build -f docker/clang-linux.Dockerfile --target image -t clang-ti docker
-#       -> runnable image with the compiler in /opt/clang-token-injection
+#       -> runnable image with the compiler in /opt/gcpp-clang-linux-x86_64
 #
 # ubuntu:24.04 as of 2026-12-03 (multi-arch index digest from Docker Hub).
 ARG BASE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
@@ -64,8 +64,8 @@ ARG CONST_INTERP=ON
 # clang-scan-deps is always packaged (CMake's C++ module support); debug info stripped from it.
 # 1: also build clang-tools-extra and package clangd (debug info stripped from clangd; clang keeps its line tables).
 ARG CLANG_TOOLS_EXTRA=1
-ARG PREFIX=/opt/clang-token-injection
-RUN PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;token-injection-cmake;runtimes" \
+ARG PREFIX=/opt/gcpp-clang-linux-x86_64
+RUN PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes" \
  && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then PROJECTS="clang;clang-tools-extra"; COMPONENTS="$COMPONENTS;clangd"; fi \
  && cmake -G Ninja -S /src/llvm-project/llvm -B /build \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -99,7 +99,7 @@ RUN SHA=$(git -C /src/llvm-project rev-parse --short=12 HEAD) \
  && EPOCH=$(git -C /src/llvm-project log -1 --format=%ct) \
  && mkdir -p /out \
  && tar -C "$(dirname "$PREFIX")" --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner \
-      -cf - "$(basename "$PREFIX")" | xz -T0 -6 > "/out/clang-token-injection-$SHA-x86_64-linux-gnu.tar.xz" \
+      -cf - "$(basename "$PREFIX")" | xz -T0 -6 > "/out/gcpp-clang-linux-x86_64.tar.xz" \
  && ls -l /out
 
 # Runnable image: the installed tree plus binutils (ld), the C library and libstdc++ (the
@@ -108,7 +108,7 @@ FROM base AS image
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends binutils libc6-dev libstdc++-13-dev \
  && rm -rf /var/lib/apt/lists/*
-ARG PREFIX=/opt/clang-token-injection
+ARG PREFIX=/opt/gcpp-clang-linux-x86_64
 COPY --from=build ${PREFIX} ${PREFIX}
 ENV PATH=${PREFIX}/bin:${PATH}
 

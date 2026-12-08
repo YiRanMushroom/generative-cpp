@@ -20,7 +20,7 @@ OPT_FLAGS=${OPT_FLAGS:--O2}
 STRIP=${STRIP:-1}
 : "${BINUTILS:?}" "${MINGW:?}" "${GMP:?}" "${MPFR:?}" "${MPC:?}"
 S=$W/src B=$W/build X=$W/cross D=$W/deps-win
-PFX=gcc-token-injection-win64-ucrt
+PFX=gcpp-gcc-win64-ucrt
 P=$W/$PFX
 mkdir -p "$B" "$X" "$D"
 export PATH=$X/bin:$PATH
@@ -131,7 +131,7 @@ package() {
   # zip with the commit time on every entry, in sorted order, without extra attributes
   find "$PFX" -exec touch -h -d "@$EPOCH" {} +
   mkdir -p /out
-  find "$PFX" -print | LC_ALL=C sort | zip -qX "/out/gcc-token-injection-$SHA-$T-ucrt.zip" -@
+  find "$PFX" -print | LC_ALL=C sort | zip -qX "/out/$PFX.zip" -@
   ls -l /out
 }
 

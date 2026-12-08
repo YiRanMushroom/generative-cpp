@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 #
-# Clang fork with C++ token injection for Windows hosts (x86_64-w64-mingw32, UCRT), built with
+# Generative C++ (gcpp): the Clang fork for Windows hosts (x86_64-w64-mingw32, UCRT), built with
 # the fork's own script clang/utils/token-injection/win/build-win.sh (RUNTIMES=llvm-mingw): the
 # pinned llvm-mingw release cross-compiles clang + lld, and its mingw-w64 UCRT sysroot, libc++
 # and compiler-rt go into the zip. Settings (Release, stripped, assertions on, bytecode constant
 # interpreter) are the script's.
 #
 #   docker build -f docker/clang-windows.Dockerfile --output type=local,dest=out docker
-#       -> out/clang-token-injection-<hash>-x86_64-w64-mingw32-ucrt.zip
+#       -> out/gcpp-clang-win64-ucrt.zip
 #
 # ubuntu:24.04 as of 2026-12-03 (multi-arch index digest from Docker Hub).
 ARG BASE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
@@ -59,7 +59,7 @@ ARG JOBS=
 RUN W=/work J=${JOBS:-$(nproc)} HOST_CC=clang-20 HOST_CXX=clang++-20 \
       LLVM_MINGW_TARBALL=/dl/$LLVM_MINGW.tar.xz \
       bash /src/llvm-project/clang/utils/token-injection/win/build-win.sh /src/llvm-project \
- && mkdir -p /out && cp /work/clang-token-injection-*.zip /out/ && rm -rf /work && ls -l /out
+ && mkdir -p /out && cp /work/*.zip /out/ && rm -rf /work && ls -l /out
 
 # Default (last) stage: only the zip, for --output type=local.
 FROM scratch AS artifact

@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 #
-# GCC fork with C++ token injection for Windows hosts (x86_64-w64-mingw32, UCRT, posix threads,
+# Generative C++ (gcpp): the GCC fork for Windows hosts (x86_64-w64-mingw32, UCRT, posix threads,
 # SEH), cross-compiled on Linux exactly as /opt/p3294/win/build-win.sh does: a mingw-w64 UCRT
 # cross toolchain from the same gcc source, then the Windows-hosted binutils + gcc, then a zip.
 # The steps are in gcc-windows/build-steps.sh; the build context is the docker/ directory.
 #
 #   docker build -f docker/gcc-windows.Dockerfile --output type=local,dest=out docker
-#       -> out/gcc-token-injection-<hash>-x86_64-w64-mingw32-ucrt.zip
+#       -> out/gcpp-gcc-win64-ucrt.zip
 #
 # ubuntu:24.04 as of 2026-12-03 (multi-arch index digest from Docker Hub).
 ARG BASE=ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391

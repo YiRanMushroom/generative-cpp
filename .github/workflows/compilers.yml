@@ -1,4 +1,4 @@
-# Builds the two token-injection compilers for Linux and Windows hosts (docker/*.Dockerfile),
+# Builds the two Generative C++ (gcpp) compilers for Linux and Windows hosts (docker/*.Dockerfile),
 # smoke-tests the Linux packages and (on windows-latest) the Clang Windows package, and uploads
 # all four as artifacts.
 #
@@ -69,15 +69,15 @@ jobs:
           sudo tar -C /opt -xf out/*.tar.xz
           case "${{ matrix.target }}" in
             gcc-linux)
-              CXX=/opt/gcc-token-injection/bin/g++
+              CXX=/opt/gcpp-gcc-linux-x86_64/bin/g++
               $CXX --version
               $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h ;;
             clang-linux)
-              CXX=/opt/clang-token-injection/bin/clang++
+              CXX=/opt/gcpp-clang-linux-x86_64/bin/clang++
               $CXX --version
               $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h
               $CXX -std=c++26 -freflection -stdlib=libc++ docker/smoke/hello.cpp -o h2
-              LD_LIBRARY_PATH=/opt/clang-token-injection/lib/x86_64-unknown-linux-gnu ./h2 ;;
+              LD_LIBRARY_PATH=/opt/gcpp-clang-linux-x86_64/lib/x86_64-unknown-linux-gnu ./h2 ;;
           esac
 
       - uses: actions/upload-artifact@v4
@@ -169,12 +169,13 @@ jobs:
         run: |
           ls -l dist
           TAG="${{ steps.tag.outputs.tag }}"
-          NOTES="GCC fork (gcc-token-injection, branch token-injection): ${{ steps.tag.outputs.gcc }}
+          NOTES="Generative C++ (gcpp) compilers.
+          GCC fork (gcc-token-injection, branch token-injection): ${{ steps.tag.outputs.gcc }}
           Clang fork (clang-token-injection): ${{ steps.tag.outputs.clang }}
           Built by run ${{ github.run_id }} from ${{ github.sha }}.
           Linux packages unpack to /opt (tar -C /opt -xf ...); Windows packages are x86_64 mingw-w64 UCRT zips."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --target "${{ github.sha }}" --title "$TAG" --notes "$NOTES"
+            gh release create "$TAG" dist/* --target "${{ github.sha }}" --title "Generative C++ (gcpp) $TAG" --notes "$NOTES"
           fi
