@@ -1,0 +1,27 @@
+name: paper
+
+# When the paper PDF changes, replace it on the latest clang-ti-tNNN release.
+# New releases get it from the release job in compilers.yml.
+on:
+  push:
+    branches: [main]
+    paths: [paper/generative-cpp.pdf]
+  workflow_dispatch:
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload to the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release list --limit 50 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("clang-ti-t"))] | sort_by(.createdAt) | last | .tagName')
+          test -n "$TAG" || { echo "no clang-ti-t release"; exit 1; }
+          echo "release: $TAG"
+          gh release upload "$TAG" paper/generative-cpp.pdf --clobber

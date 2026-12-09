@@ -153,6 +153,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -f paper/generative-cpp.pdf ]; then cp paper/generative-cpp.pdf dist/; fi
           ls -l dist
           TAG="${{ steps.tag.outputs.tag }}"
           NOTES="Generative C++ (gcpp) Clang compiler.

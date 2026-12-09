@@ -20,6 +20,10 @@ after the Clang tag (`clang-ti-tNNN`, titled "Generative C++ (gcpp) clang-ti-tNN
 packages `gcpp-clang-linux-x86_64.tar.xz` and `gcpp-clang-win64-ucrt.zip`. It can also be started
 by hand (Actions → compilers → Run workflow) with another ref.
 
+Each release also carries the design paper, [`paper/generative-cpp.pdf`](paper/generative-cpp.pdf)
+(Generative C++: design, rationale, the Clang implementation and proposed wording). When the PDF
+changes, the [paper workflow](.github/workflows/paper.yml) replaces it on the latest release.
+
 Releases up to `gcc-ae23e41720e-clang-ti-t177` also carried a GCC fork build; GCC is no longer
 built or released here.
 
