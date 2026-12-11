@@ -125,6 +125,24 @@ jobs:
           & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test
           exit $LASTEXITCODE
 
+      # Clang writes crash reproducers (<name>-<6 hex>.cpp/.sh, named in the "diagnostic msg"
+      # lines) to %TEMP%; keep them when the smoke fails so a crash can be debugged.
+      - name: Collect clang crash reproducers
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force crash | Out-Null
+          Get-ChildItem $env:TEMP -File | Where-Object { $_.Name -match '-[0-9a-f]{6}\.(cpp|cppm|c|ii|sh)$' } | Copy-Item -Destination crash
+          Get-ChildItem crash | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: clang-crash-reproducers
+          path: crash
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Publishes the two packages as one GitHub Release once both targets have built.
   # Tag: clang-<Clang ref> (e.g. clang-ti-t178); a rerun of the same ref replaces the assets.
   release:
