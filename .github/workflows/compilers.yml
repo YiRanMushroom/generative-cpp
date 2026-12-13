@@ -16,6 +16,12 @@ on:
         description: Clang fork tag/commit/branch (empty = versions.env)
         default: ""
 
+# One run at a time: a later push waits for the running one instead of sharing runners with it
+# (GitHub keeps one waiting run; a newer push replaces a waiting one, never a running one).
+concurrency:
+  group: compilers
+  cancel-in-progress: false
+
 jobs:
   build:
     strategy:
