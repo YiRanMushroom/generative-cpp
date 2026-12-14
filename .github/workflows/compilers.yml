@@ -193,11 +193,10 @@ jobs:
           "PREFIX=$prefix" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           & "$prefix\bin\clang++.exe" --version
 
-      - name: Smoke tests (lit part, import std)
+      - name: Smoke tests (lit part, import std, the example's project shapes)
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force no-example | Out-Null
-          & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test -Example no-example
+          & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test
           exit $LASTEXITCODE
 
       - name: Smoke tests (package)
