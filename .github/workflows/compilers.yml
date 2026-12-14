@@ -1,6 +1,8 @@
 # Builds the Generative C++ (gcpp) Clang compiler for Linux and Windows hosts
-# (docker/clang-*.Dockerfile), smoke-tests the Linux package and (on windows-latest) the Windows
-# package, uploads both as artifacts and publishes them as a GitHub Release.
+# (docker/clang-*.Dockerfile), smoke-tests both packages (the Windows one on windows-latest), uploads
+# them as artifacts and publishes them as a GitHub Release once both smoke tests passed.
+# workflow_dispatch with packages_from_run reruns only the smoke tests, on that run's packages
+# (no build, no release).
 #
 # Standard GitHub-hosted runner: 4 cores, 16 GB RAM, about 14 GB free disk (about 45 GB after
 # the "Free disk space" step). The Clang Linux build links with one job to stay within 16 GB.
@@ -15,6 +17,9 @@ on:
       clang_ref:
         description: Clang fork tag/commit/branch (empty = versions.env)
         default: ""
+      packages_from_run:
+        description: Run id whose packages to smoke-test instead of building (no release)
+        default: ""
 
 # One run at a time: a later push waits for the running one instead of sharing runners with it
 # (GitHub keeps one waiting run; a newer push replaces a waiting one, never a running one).
@@ -24,6 +29,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ !inputs.packages_from_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -63,34 +69,84 @@ jobs:
             docker
           ls -l out
 
-      - name: Smoke test (Linux package)
-        if: matrix.target == 'clang-linux'
-        run: |
-          sudo tar -C /opt -xf out/*.tar.xz
-          CXX=/opt/gcpp-clang-linux-x86_64/bin/clang++
-          $CXX --version
-          $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h
-          $CXX -std=c++26 -freflection -stdlib=libc++ docker/smoke/hello.cpp -o h2
-          LD_LIBRARY_PATH=/opt/gcpp-clang-linux-x86_64/lib/x86_64-unknown-linux-gnu ./h2
-
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
           path: out/*
           compression-level: 0   # already .tar.xz / .zip
 
-  # Smoke tests of the Clang Windows package from this run on a Windows runner with Visual Studio:
-  # clang/utils/token-injection/win/smoke-win.ps1 from the Clang fork at the same ref (the tests in
-  # smoke-tests.txt, the MSVC-ABI native one included). Fails the run when it fails; the release
-  # does not wait for it.
-  clang-windows-smoke:
+  # Smoke test of the Clang Linux package: reflection with libstdc++ and libc++ (docker/smoke/hello.cpp),
+  # then the fork's CMake example of native code at the same ref (token injection and native calls,
+  # clang/utils/token-injection/example/check.sh: prints 12).
+  clang-linux-smoke:
     needs: build
-    runs-on: windows-latest
-    timeout-minutes: 60
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: versions.env
+          sparse-checkout: |
+            versions.env
+            docker/smoke
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve Clang ref
+        id: ref
+        run: |
+          . ./versions.env
+          C="${{ inputs.clang_ref }}"; C="${C:-$CLANG_REF}"
+          echo "ref=$C" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the example
+        uses: actions/checkout@v4
+        with:
+          repository: YiRanMushroom/clang-token-injection
+          ref: ${{ steps.ref.outputs.ref }}
+          path: clang-src
+          sparse-checkout: clang/utils/token-injection
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: clang-linux
+          path: dist
+          run-id: ${{ inputs.packages_from_run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Smoke test
+        run: |
+          command -v ninja > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
+          sudo tar -C /opt -xf dist/*.tar.xz
+          P=/opt/gcpp-clang-linux-x86_64; CXX=$P/bin/clang++
+          $CXX --version
+          $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h
+          $CXX -std=c++26 -freflection -stdlib=libc++ docker/smoke/hello.cpp -o h2
+          LD_LIBRARY_PATH=$P/lib/x86_64-unknown-linux-gnu ./h2
+          GCPP_DIR=$P/lib/cmake/gcpp sh clang-src/clang/utils/token-injection/example/check.sh $CXX "$RUNNER_TEMP/example"
+
+  # Smoke tests of the Clang Windows package on a Windows runner with Visual Studio:
+  # clang/utils/token-injection/win/smoke-win.ps1 from the Clang fork at the same ref (the lit tests in
+  # smoke-tests.txt, the MSVC-ABI native one included, and import std), then docker/smoke/smoke-pkg.ps1
+  # (the fork's CMake example, std.all, clang-format, clangd, P3294's examples/starter-native at
+  # EXAMPLES_REF, native crash cases, the static MSVC runtime). The release waits for it.
+  clang-windows-smoke:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            versions.env
+            docker/smoke
           sparse-checkout-cone-mode: false
 
       - name: Resolve Clang ref
@@ -100,6 +156,16 @@ jobs:
           . ./versions.env
           C="${{ inputs.clang_ref }}"; C="${C:-$CLANG_REF}"
           echo "ref=$C" >> "$GITHUB_OUTPUT"
+          echo "examples=$EXAMPLES_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the starter
+        uses: actions/checkout@v4
+        with:
+          repository: YiRanMushroom/cpp-token-injection
+          ref: ${{ steps.ref.outputs.examples }}
+          path: p3294
+          sparse-checkout: examples/starter-native
+          sparse-checkout-cone-mode: true
 
       - name: Check out the tests
         uses: actions/checkout@v4
@@ -116,6 +182,8 @@ jobs:
         with:
           name: clang-windows
           path: dist
+          run-id: ${{ inputs.packages_from_run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Unpack
         shell: pwsh
@@ -125,10 +193,18 @@ jobs:
           "PREFIX=$prefix" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           & "$prefix\bin\clang++.exe" --version
 
-      - name: Smoke tests
+      - name: Smoke tests (lit part, import std)
         shell: pwsh
         run: |
-          & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test
+          New-Item -ItemType Directory -Force no-example | Out-Null
+          & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test -Example no-example
+          exit $LASTEXITCODE
+
+      - name: Smoke tests (package)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          & docker/smoke/smoke-pkg.ps1 -Prefix $env:PREFIX -Example clang-src/clang/utils/token-injection/example -Starter p3294/examples/starter-native -Work "$env:RUNNER_TEMP\smoke-pkg"
           exit $LASTEXITCODE
 
       # Clang writes crash reproducers (<name>-<6 hex>.cpp/.sh, named in the "diagnostic msg"
@@ -149,10 +225,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Publishes the two packages as one GitHub Release once both targets have built.
+  # Publishes the two packages as one GitHub Release once both have built and passed their smoke tests.
   # Tag: clang-<Clang ref> (e.g. clang-ti-t178); a rerun of the same ref replaces the assets.
   release:
-    needs: build
+    needs: [build, clang-linux-smoke, clang-windows-smoke]
+    if: ${{ !inputs.packages_from_run }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
