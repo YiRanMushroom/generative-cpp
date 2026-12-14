@@ -43,7 +43,7 @@ only the tarball or zip to `out/`.
 
 Build args (both files): `CLANG_REF` (what to build: a full commit hash, a tag or a branch; default
 `ti-t053`, CI passes the one in `versions.env`), `JOBS` (default: `nproc`), `APT_SNAPSHOT`, `BASE`. clang-linux also has `LINK_JOBS`
-(default 1), `ASSERTIONS` (ON), `CONST_INTERP` (ON), `CLANG_TOOLS_EXTRA` (0). Example:
+(default 1), `ASSERTIONS` (ON), `CONST_INTERP` (ON), `CLANG_TOOLS_EXTRA` (1: clangd). Example:
 
     docker build -f docker/clang-linux.Dockerfile --build-arg CLANG_REF=ti-t045 \
       --build-arg CLANG_TOOLS_EXTRA=1 --output type=local,dest=out docker
@@ -87,12 +87,19 @@ Windows zip: unzip on Windows and run, from the unpacked directory,
     bin\clang++ -std=c++26 -freflection hello.cpp -o hello.exe && hello.exe
 
 The Clang fork also has `clang/utils/token-injection/win/smoke-win.ps1`, which runs a set of lit
-tests against an unpacked zip (see the README next to it); the workflow runs it on a Windows runner.
+tests against an unpacked zip (see the README next to it), and `smoke/smoke-pkg.ps1` here builds
+what a user builds with it: the fork's CMake example of native code, `std.all`, clang-format,
+clangd, P3294's `examples/starter-native` (also with the static MSVC runtime), native code that
+crashes, and installing it over an older package (`-Old`). The workflow runs both on a Windows
+runner, on the zip it built.
 
 ## GitHub Actions
 
 [`.github/workflows/compilers.yml`](../.github/workflows/compilers.yml) builds the two targets as a
-matrix, uploads each output as an artifact and publishes both as the release `clang-<CLANG_REF>`.
+matrix, uploads each output as an artifact, smoke-tests both (Linux: `smoke/hello.cpp` and the fork's
+native example; Windows: the two scripts above) and publishes both as the release `clang-<CLANG_REF>`
+once both smoke tests passed. `workflow_dispatch` with `packages_from_run=<run id>` reruns only the
+smoke tests, on the packages of that run (no build, no release).
 On a standard GitHub-hosted runner (4 cores, 16 GB RAM, about 14 GB free disk) the limits are disk
 and RAM, not time: the workflow first frees disk by removing preinstalled toolchains (about 45 GB
 free afterwards), and the Clang Linux build links one binary at a time (`LINK_JOBS=1`). Larger or
