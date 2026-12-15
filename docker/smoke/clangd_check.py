@@ -73,6 +73,8 @@ geo = pathlib.Path(src, "geo.cppm")
 os.utime(geo, None)
 r = subprocess.run(["cmake", "--build", build], capture_output=True, text=True)
 print(f"rebuild rc={r.returncode}")
+if r.returncode:   # say why, so a failure is diagnosed from the log (main 2026-12-14)
+    print("rebuild output (last 40 lines):\n" + "\n".join((r.stdout + r.stderr).splitlines()[-40:]))
 ok &= r.returncode == 0
 
 text2 = text + "\n// edited\nstatic int clangd_check_edit = 1;\n"
