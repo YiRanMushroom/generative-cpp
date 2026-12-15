@@ -1,5 +1,5 @@
 # Smoke test of an unpacked Windows package as a user gets it: CMake projects, std.all, clang-format,
-# clangd, native code that crashes, the static MSVC runtime and (with -Old) installing it over an older
+# clangd, native code that crashes, libclang embedding, the static MSVC runtime and (with -Old) installing it over an older
 # package. Run by CI (compilers.yml, clang-windows-smoke) on the zip it built, and by the integrator's
 # local pre-tag check on the local zip. The lit part is the fork's smoke-win.ps1, run before this.
 #
@@ -175,6 +175,15 @@ foreach ($rt in @('MultiThreaded', 'MultiThreadedDebug')) {
   if ($c -eq 0 -and $bl -eq 0 -and $r -eq '0') { Verdict "starter-native-$rt" ok } else { Verdict "starter-native-$rt" FAIL }
 }
 Lap 'starter-native /MT /MTd' $sw
+
+"== libclang embedding (GAP-NATIVE-HOST-EMBEDDED): host.exe, no clang executable, loads the package's libclang.dll and parses a file whose native call asks the compiler; passes on 'diagnostics: 0'"
+$sw = [Diagnostics.Stopwatch]::StartNew()
+if (-not (Test-Path "$pfx\bin\libclang.dll")) { Verdict libclang-embed FAIL 'no bin\libclang.dll in the package' } else {
+  $lo = & pwsh -NoProfile -File "$PSScriptRoot\libclang-embed\run.ps1" $pfx "$d\libclang-embed" 2>&1; $lr = $LASTEXITCODE
+  $lo | Select-Object -Last 6
+  if ($lr -eq 0 -and ($lo -match '^diagnostics: 0$')) { Verdict libclang-embed ok } else { Verdict libclang-embed FAIL "rc=$lr" }
+}
+Lap libclang-embed $sw
 
 "== package upgrade: starter-native built with the older package, this package copied over it at the same path, then cmake --build the unchanged build must rebuild and run"
 $sw = [Diagnostics.Stopwatch]::StartNew()
