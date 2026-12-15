@@ -65,7 +65,7 @@ ARG CONST_INTERP=ON
 # 1: also build clang-tools-extra and package clangd (debug info stripped from clangd; clang keeps its line tables).
 ARG CLANG_TOOLS_EXTRA=1
 ARG PREFIX=/opt/gcpp-clang-linux-x86_64
-RUN PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes" \
+RUN PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes;libclang;libclang-headers" \
  && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then PROJECTS="clang;clang-tools-extra"; COMPONENTS="$COMPONENTS;clangd"; fi \
  && cmake -G Ninja -S /src/llvm-project/llvm -B /build \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
