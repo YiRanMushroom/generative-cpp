@@ -13,7 +13,9 @@ param(
   [Parameter(Mandatory = $true)][string]$Example,
   [Parameter(Mandatory = $true)][string]$Starter,
   [string]$Old,
-  [string]$Work
+  [string]$Work,
+  # The integrator's local pre-tag smoke: skips the static MSVC runtime rebuilds (/MT, /MTd); CI runs them (main 2026-12-15).
+  [switch]$Quick
 )
 $ErrorActionPreference = 'Continue'
 $pfx = (Resolve-Path $Prefix).Path
@@ -163,7 +165,8 @@ Lap 'native crash cases' $sw
 
 "== starter-native with the static MSVC runtime (CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded /MT and MultiThreadedDebug /MTd): configure, build, run"
 $sw = [Diagnostics.Stopwatch]::StartNew()
-foreach ($rt in @('MultiThreaded', 'MultiThreadedDebug')) {
+if ($Quick) { Verdict starter-native-MT skipped '-Quick (CI runs it)' }
+foreach ($rt in @(if ($Quick) { } else { 'MultiThreaded', 'MultiThreadedDebug' })) {
   $bm = "$sd\out-$rt"
   Push-Location $sd
   cmake --preset default -B $bm "-DGCPP_ROOT=$pfx" "-DCMAKE_MSVC_RUNTIME_LIBRARY=$rt" *> "$bm.configure.log"; $c = $LASTEXITCODE
