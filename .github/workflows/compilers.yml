@@ -215,11 +215,23 @@ jobs:
           & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test
           exit $LASTEXITCODE
 
+      # The runner's CMake is 4.5 or later; CMake 3.31 runs the toolchain file's CMake < 4.5 branch (smoke-pkg -OldCMake).
+      - name: CMake 3.31
+        shell: pwsh
+        run: |
+          $v = '3.31.1'; $z = "$env:RUNNER_TEMP\cmake-$v.zip"
+          for ($i = 1; $i -le 3; $i++) {
+            try { Invoke-WebRequest "https://github.com/Kitware/CMake/releases/download/v$v/cmake-$v-windows-x86_64.zip" -OutFile $z; break }
+            catch { if ($i -eq 3) { throw }; "download try $i failed, again in 60 s"; Start-Sleep 60 }
+          }
+          Expand-Archive $z "$env:RUNNER_TEMP\cmake-old"
+          "OLD_CMAKE=$env:RUNNER_TEMP\cmake-old\cmake-$v-windows-x86_64\bin\cmake.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       - name: Smoke tests (package)
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          & docker/smoke/smoke-pkg.ps1 -Prefix $env:PREFIX -Example clang-src/clang/utils/token-injection/example -Starter p3294/examples/starter-native -Work "$env:RUNNER_TEMP\smoke-pkg"
+          & docker/smoke/smoke-pkg.ps1 -Prefix $env:PREFIX -Example clang-src/clang/utils/token-injection/example -Starter p3294/examples/starter-native -Work "$env:RUNNER_TEMP\smoke-pkg" -OldCMake $env:OLD_CMAKE
           exit $LASTEXITCODE
 
       # Clang writes crash reproducers (<name>-<6 hex>.cpp/.sh, named in the "diagnostic msg"

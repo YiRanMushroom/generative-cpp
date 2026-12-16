@@ -5,6 +5,7 @@
 #
 #   smoke-pkg.ps1 -Prefix <unpacked package> -Example <fork clang/utils/token-injection/example>
 #                 -Starter <P3294 examples/starter-native> [-Old <older unpacked package>] [-Work <dir>]
+#                 [-OldCMake <cmake.exe older than 4.5, for the toolchain file's CMake < 4.5 branch>]
 #
 # Needs Visual Studio (MSVC ABI sections), cmake 3.31 or later on the PATH, python. Every section prints
 # name=ok, name=FAIL or name=skipped; the last line counts them, and the exit code is 1 when one failed.
@@ -14,6 +15,9 @@ param(
   [Parameter(Mandatory = $true)][string]$Starter,
   [string]$Old,
   [string]$Work,
+  # A CMake older than 4.5 (CI: 3.31.1): the example through gcpp-toolchain.cmake, whose CMake < 4.5 branch sets the
+  # language flags itself (t233: it broke MSVC-target configures on CMake 3.31; main 2026-12-16). Without it: skipped.
+  [string]$OldCMake,
   # The integrator's local pre-tag smoke: skips the static MSVC runtime rebuilds (/MT, /MTd); CI runs them (main 2026-12-15).
   [switch]$Quick
 )
@@ -59,6 +63,23 @@ foreach ($k in @(@{n = 'mingw'; x = @('-DCMAKE_EXPORT_COMPILE_COMMANDS=ON') }, @
   $r, $out = Run-App $b
   "app rc=$r output=[$out] no-op-rebuild=$noop"
   if ($out -eq '12' -and $noop) { Verdict "example-$n" ok } else { Verdict "example-$n" FAIL }
+}
+
+$tcf = "$pfx\lib\cmake\gcpp\gcpp-toolchain.cmake" -replace '\\', '/'
+foreach ($k in @(@{n = 'mingw'; x = @() }, @{n = 'msvc'; x = @('-DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc') })) {
+  $n = $k.n; $b = "$d\toolchain-oldcmake-$n"
+  if (-not $OldCMake) { "== toolchain file with an old CMake ($n)"; Verdict "toolchain-oldcmake-$n" skipped 'no -OldCMake'; continue }
+  $ver = ((& $OldCMake --version) | Select-Object -First 1) -replace 'cmake version ', ''
+  "== toolchain file with CMake $ver ($n): the example configured with --toolchain gcpp-toolchain.cmake, build, run (prints 12)"
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  & $OldCMake -G Ninja -B $b -S $Example --toolchain $tcf @($k.x) *> "$b.configure.log"
+  if ($LASTEXITCODE -ne 0) { Get-Content "$b.configure.log" -Tail 20; Verdict "toolchain-oldcmake-$n" FAIL configure; continue }
+  & $OldCMake --build $b -v *> "$b.build.log"; $bl = $LASTEXITCODE
+  Lap "toolchain-oldcmake-$n" $sw
+  if ($bl -ne 0) { Select-String -Path "$b.build.log" -Pattern 'error|FAILED' | Select-Object -First 20 | ForEach-Object Line; Verdict "toolchain-oldcmake-$n" FAIL build; continue }
+  $r, $out = Run-App $b
+  "app rc=$r output=[$out]"
+  if ($out -eq '12') { Verdict "toolchain-oldcmake-$n" ok } else { Verdict "toolchain-oldcmake-$n" FAIL }
 }
 
 "== std.all (spec 5.5) on the package's libc++: precompile prints nothing; vector, thread, println, memset run"
