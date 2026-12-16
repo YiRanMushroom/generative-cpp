@@ -17,14 +17,16 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Ubuntu packages from snapshot.ubuntu.com at this point in time (empty: the live archive).
 # ca-certificates comes from the live archive first: the snapshot service is https only.
 ARG APT_SNAPSHOT=20261201T000000Z
+# apt: 3 tries 60 s apart (main 2026-12-16): the live archive sometimes serves an index or a pool that is out of
+# step while a mirror syncs ("File has unexpected size", 404 on a just-published package).
 # clang-20 builds the native tablegens; the cross compiler is llvm-mingw's clang.
 # hadolint ignore=DL3008
 RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
- && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+ && for i in 1 2 3; do apt-get update && apt-get install -y --no-install-recommends ca-certificates && break; [ $i = 3 ] && exit 1; echo "apt try $i failed, again in 60 s"; rm -rf /var/lib/apt/lists/*; sleep 60; done \
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
- && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+ && for i in 1 2 3; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 libc6-dev libstdc++-13-dev binutils \
-      ninja-build python3 git curl xz-utils zip ccache \
+      ninja-build python3 git curl xz-utils zip ccache && break; [ $i = 3 ] && exit 1; echo "apt try $i failed, again in 60 s"; rm -rf /var/lib/apt/lists/*; sleep 60; done \
  && rm -rf /var/lib/apt/lists/*
 
 # LLVM needs CMake >= 3.31; Ubuntu 24.04 has 3.28. Official Kitware build, sha256-checked.

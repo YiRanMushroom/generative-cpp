@@ -19,9 +19,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Ubuntu packages from snapshot.ubuntu.com at this point in time (empty: the live archive).
 # ca-certificates comes from the live archive first: the snapshot service is https only.
 ARG APT_SNAPSHOT=20261201T000000Z
+# apt: 3 tries 60 s apart (main 2026-12-16): the live archive sometimes serves an index or a pool that is out of
+# step while a mirror syncs ("File has unexpected size", 404 on a just-published package).
 # hadolint ignore=DL3008
 RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
- && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+ && for i in 1 2 3; do apt-get update && apt-get install -y --no-install-recommends ca-certificates && break; [ $i = 3 ] && exit 1; echo "apt try $i failed, again in 60 s"; rm -rf /var/lib/apt/lists/*; sleep 60; done \
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
  && rm -rf /var/lib/apt/lists/*
 
@@ -29,9 +31,9 @@ FROM base AS build
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # clang-20/lld-20 from noble-updates (the tag builds use clang 20 too).
 # hadolint ignore=DL3008
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+RUN for i in 1 2 3; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 llvm-20 libc6-dev libstdc++-13-dev binutils \
-      ninja-build python3 git curl xz-utils zlib1g-dev ccache \
+      ninja-build python3 git curl xz-utils zlib1g-dev ccache && break; [ $i = 3 ] && exit 1; echo "apt try $i failed, again in 60 s"; rm -rf /var/lib/apt/lists/*; sleep 60; done \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/bin/ld.lld-20 /usr/bin/ld.lld
 # The runtimes are configured with the freshly built clang and -fuse-ld=lld, which looks
@@ -66,10 +68,11 @@ ARG CONST_INTERP=ON
 # 1: also build clang-tools-extra and package clangd (debug info stripped from clangd; clang keeps its line tables).
 ARG CLANG_TOOLS_EXTRA=1
 ARG PREFIX=/opt/gcpp-clang-linux-x86_64
-# ccache in a BuildKit cache mount (/ccache), kept between CI runs by compilers.yml (buildkit-cache-dance): the
+# ccache in a BuildKit cache mount (/ccache), kept between CI runs by compilers.yml (buildkit-cache-dance), and no
+# precompiled headers (ccache cannot cache a compile that uses one: t231's run had 3916 of 3960 uncacheable). The
 # host compiler (clang-20) is the same from one tag to the next, so a tag rebuilds only what its lands changed.
 RUN --mount=type=cache,id=ccache-linux,target=/ccache \
-    export CCACHE_DIR=/ccache CCACHE_MAXSIZE=6G CCACHE_COMPRESS=1 \
+    export CCACHE_DIR=/ccache CCACHE_MAXSIZE=6G CCACHE_COMPRESS=1 CCACHE_SLOPPINESS=include_file_ctime,include_file_mtime,time_macros \
  && ccache -z \
  && { (p=0; while sleep 5; do u=$(free -m | awk '/^Mem:/{print $3}'); if [ "$u" -gt "$p" ]; then p=$u; echo $p > /tmp/peak; fi; done) & SAMPLER=$!; } \
  && PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes;libclang;libclang-headers" \
@@ -80,7 +83,7 @@ RUN --mount=type=cache,id=ccache-linux,target=/ccache \
       -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -gline-tables-only -DNDEBUG" \
       -DCMAKE_INSTALL_PREFIX="$PREFIX" \
       -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 -DLLVM_USE_LINKER=lld \
-      -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+      -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
       -DLLVM_ENABLE_PROJECTS="$PROJECTS" \
       -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind" \
       -DLLVM_TARGETS_TO_BUILD=X86 \
