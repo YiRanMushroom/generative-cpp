@@ -24,7 +24,7 @@ RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80retries \
  && if [ -n "$APT_SNAPSHOT" ]; then echo "APT::Snapshot \"$APT_SNAPSHOT\";" > /etc/apt/apt.conf.d/50snapshot; fi \
  && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 libc6-dev libstdc++-13-dev binutils \
-      ninja-build python3 git curl xz-utils zip \
+      ninja-build python3 git curl xz-utils zip ccache \
  && rm -rf /var/lib/apt/lists/*
 
 # LLVM needs CMake >= 3.31; Ubuntu 24.04 has 3.28. Official Kitware build, sha256-checked.
@@ -56,7 +56,10 @@ RUN git init -q /src/llvm-project \
 ARG JOBS=
 # The work dir is removed in the same step (only the zip is kept), so the layer stays small.
 # On a failure the script prints the tail of the failing step's log.
-RUN W=/work J=${JOBS:-$(nproc)} HOST_CC=clang-20 HOST_CXX=clang++-20 \
+# ccache for stage 1 (build-win.sh CCACHE), in a cache mount kept between CI runs by compilers.yml.
+RUN --mount=type=cache,id=ccache-windows,target=/ccache \
+    W=/work J=${JOBS:-$(nproc)} HOST_CC=clang-20 HOST_CXX=clang++-20 \
+      CCACHE=ccache CCACHE_DIR=/ccache CCACHE_MAXSIZE=3G CCACHE_COMPRESS=1 \
       LLVM_MINGW_TARBALL=/dl/$LLVM_MINGW.tar.xz \
       bash /src/llvm-project/clang/utils/token-injection/win/build-win.sh /src/llvm-project \
  && mkdir -p /out && cp /work/*.zip /out/ && rm -rf /work && ls -l /out

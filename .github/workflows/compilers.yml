@@ -57,6 +57,22 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # ccache between runs (main 2026-12-16): the Dockerfile's cache mount ccache-<os> is saved to the Actions cache
+      # after the build and put back before the next one, so a tag rebuilds what its lands changed, not everything.
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ccache
+          key: ccache-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.target }}-
+
+      - name: Put ccache into the BuildKit cache mount
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          cache-map: |
+            { "ccache": { "target": "/ccache", "id": "ccache-${{ matrix.target == 'clang-linux' && 'linux' || 'windows' }}" } }
+          skip-extraction: false
+
       # Live Ubuntu archive in CI: snapshot.ubuntu.com answers parallel jobs with 503s.
       # Local builds keep the pinned snapshot by default.
       - name: Build ${{ matrix.target }}

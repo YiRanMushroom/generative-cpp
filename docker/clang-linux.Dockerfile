@@ -31,7 +31,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       clang-20 lld-20 llvm-20 libc6-dev libstdc++-13-dev binutils \
-      ninja-build python3 git curl xz-utils zlib1g-dev \
+      ninja-build python3 git curl xz-utils zlib1g-dev ccache \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/bin/ld.lld-20 /usr/bin/ld.lld
 # The runtimes are configured with the freshly built clang and -fuse-ld=lld, which looks
@@ -56,7 +56,8 @@ RUN git init -q /src/llvm-project \
  && git -C /src/llvm-project log -1 --format='%H %cI'
 
 ARG JOBS=
-# Link jobs: a static RelWithDebInfo clang link needs several GB of RAM.
+# Link jobs: a static RelWithDebInfo clang link needs several GB of RAM. The build prints its peak memory use
+# ("peak memory"), to decide whether 2 fit the 16 GB runner.
 ARG LINK_JOBS=1
 ARG ASSERTIONS=ON
 # Bytecode constant interpreter as the default evaluator (CLANG_USE_EXPERIMENTAL_CONST_INTERP).
@@ -65,7 +66,13 @@ ARG CONST_INTERP=ON
 # 1: also build clang-tools-extra and package clangd (debug info stripped from clangd; clang keeps its line tables).
 ARG CLANG_TOOLS_EXTRA=1
 ARG PREFIX=/opt/gcpp-clang-linux-x86_64
-RUN PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes;libclang;libclang-headers" \
+# ccache in a BuildKit cache mount (/ccache), kept between CI runs by compilers.yml (buildkit-cache-dance): the
+# host compiler (clang-20) is the same from one tag to the next, so a tag rebuilds only what its lands changed.
+RUN --mount=type=cache,id=ccache-linux,target=/ccache \
+    export CCACHE_DIR=/ccache CCACHE_MAXSIZE=6G CCACHE_COMPRESS=1 \
+ && ccache -z \
+ && { (p=0; while sleep 5; do u=$(free -m | awk '/^Mem:/{print $3}'); if [ "$u" -gt "$p" ]; then p=$u; echo $p > /tmp/peak; fi; done) & SAMPLER=$!; } \
+ && PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes;libclang;libclang-headers" \
  && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then PROJECTS="clang;clang-tools-extra"; COMPONENTS="$COMPONENTS;clangd"; fi \
  && cmake -G Ninja -S /src/llvm-project/llvm -B /build \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -73,6 +80,7 @@ RUN PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-r
       -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -gline-tables-only -DNDEBUG" \
       -DCMAKE_INSTALL_PREFIX="$PREFIX" \
       -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 -DLLVM_USE_LINKER=lld \
+      -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
       -DLLVM_ENABLE_PROJECTS="$PROJECTS" \
       -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind" \
       -DLLVM_TARGETS_TO_BUILD=X86 \
@@ -86,6 +94,8 @@ RUN PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-r
       -DLLVM_ENABLE_ZLIB=ON -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
       -DCLANG_ENABLE_CIR=OFF -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_OBJC_REWRITER=OFF \
  && ninja -C /build -j"${JOBS:-$(nproc)}" install-distribution \
+ && ccache -s \
+ && kill $SAMPLER && echo "peak memory: $(cat /tmp/peak) MB used of $(free -m | awk '/^Mem:/{print $2}') MB" \
  && llvm-strip-20 --strip-debug "$PREFIX/bin/clang-scan-deps" \
  && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then llvm-strip-20 --strip-debug "$PREFIX/bin/clangd"; fi \
  && { echo "clang source commit: $(git -C /src/llvm-project log -1 --format='%H %cI')"; \
