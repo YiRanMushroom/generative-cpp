@@ -58,12 +58,16 @@ RUN git init -q /src/llvm-project \
 ARG JOBS=
 # The work dir is removed in the same step (only the zip is kept), so the layer stays small.
 # On a failure the script prints the tail of the failing step's log.
-# ccache for stage 1 (build-win.sh CCACHE), in a cache mount kept between CI runs by compilers.yml.
+# ccache (build-win.sh CCACHE) for the Windows compiler built with the pinned llvm-mingw clang and its native
+# tablegens, in a cache mount kept between CI runs by compilers.yml. COMPILERCHECK=content: llvm-mingw is unpacked
+# anew in each run, and ccache's default check (the compiler's mtime) would miss every time.
 RUN --mount=type=cache,id=ccache-windows,target=/ccache \
-    W=/work J=${JOBS:-$(nproc)} HOST_CC=clang-20 HOST_CXX=clang++-20 \
-      CCACHE=ccache CCACHE_DIR=/ccache CCACHE_MAXSIZE=3G CCACHE_COMPRESS=1 \
+    export CCACHE_DIR=/ccache CCACHE_MAXSIZE=3G CCACHE_COMPRESS=1 CCACHE_COMPILERCHECK=content \
+ && ccache -z \
+ && W=/work J=${JOBS:-$(nproc)} HOST_CC=clang-20 HOST_CXX=clang++-20 CCACHE=ccache \
       LLVM_MINGW_TARBALL=/dl/$LLVM_MINGW.tar.xz \
       bash /src/llvm-project/clang/utils/token-injection/win/build-win.sh /src/llvm-project \
+ && ccache -s \
  && mkdir -p /out && cp /work/*.zip /out/ && rm -rf /work && ls -l /out
 
 # Default (last) stage: only the zip, for --output type=local.
