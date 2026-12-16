@@ -131,7 +131,7 @@ if ($bl -ne 0) { Get-Content "$b.build.log" | Select-String 'error' | Select-Obj
 if ($c -eq 0 -and $bl -eq 0 -and $r -eq '0') { Verdict starter-native ok } else { Verdict starter-native FAIL }
 Lap 'starter-native default' $sw
 
-"== native crash cases (starter-native default preset; hidden desktop, 60 s each): a null write, abort(), assert() in native code: the compiler exits 1 with 'clang frontend command failed'; clangd --check ends without hanging"
+"== native crash cases (starter-native default preset; hidden desktop, 60 s each): a null write, abort(), assert() in native code: the compiler exits 1 with the error 'the native call of ... ended with an exception it did not handle' (in-process native calls, FIX-NATIVE-INPROC-SEH, t229; before it the compiler crashed: 'clang frontend command failed'); clangd --check ends without hanging"
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $cfgp = "$sd\src\cfg.cppm"; $ccj = "$b\compile_commands.json"
 $anchor = '  std::ifstream in(path);'
@@ -148,7 +148,7 @@ else {
     Set-Content -Path $cfgp -Value $src -NoNewline; (Get-Item $cfgp).LastWriteTime = Get-Date
     cmake --build $b --target gcpp-native *> "$d\crash-$k.native.log"
     $r = & "$PSScriptRoot\hidden.ps1" -CommandLine $cmd -Dir $b -Secs 60 -Log "$d\crash-$k.cc.log" -KillUnder $d
-    $msg = (Test-Path "$d\crash-$k.cc.log") -and (Select-String -Quiet -Path "$d\crash-$k.cc.log" -Pattern 'clang frontend command failed')
+    $msg = (Test-Path "$d\crash-$k.cc.log") -and (Select-String -Quiet -Path "$d\crash-$k.cc.log" -Pattern 'ended with an exception it did not handle')
     $ok = ("$r" -match '^exit=1 ') -and $msg
     $rd = & "$PSScriptRoot\hidden.ps1" -CommandLine "`"$pfx\bin\clangd.exe`" --check=src\main.cpp --compile-commands-dir=$(Split-Path -Leaf $b) --check-locations=false" -Dir $sd -Secs 60 -Log "$d\crash-$k.cd.log" -KillUnder $d
     $okd = -not ("$rd" -match 'HANG')
