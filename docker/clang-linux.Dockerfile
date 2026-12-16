@@ -59,8 +59,8 @@ RUN git init -q /src/llvm-project \
 
 ARG JOBS=
 # Link jobs: a static RelWithDebInfo clang link needs several GB of RAM. The build prints its peak memory use
-# ("peak memory"), to decide whether 2 fit the 16 GB runner.
-ARG LINK_JOBS=1
+# ("peak memory"): 4168 MB of 15701 MB with 1 link job (t232, run 49869136823), so 2 fit the 16 GB runner.
+ARG LINK_JOBS=2
 ARG ASSERTIONS=ON
 # Bytecode constant interpreter as the default evaluator (CLANG_USE_EXPERIMENTAL_CONST_INTERP).
 ARG CONST_INTERP=ON
