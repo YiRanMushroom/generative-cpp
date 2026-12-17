@@ -135,6 +135,16 @@ $out = if (Test-Path "$sa\stdall.exe") { (& "$sa\stdall.exe" 2>&1 | Out-String).
 if ($pre.Trim() -eq '' -and "$out" -eq '6') { Verdict std.all ok } else { Verdict std.all FAIL }
 Lap 'std.all' $sw
 
+"== wasm: --target=wasm32-unknown-unknown -nostdlib -c with -freflection, wasm-ld --no-entry --export-all; emscripten's tools"
+$wd = "$d\wasm"; New-Item -ItemType Directory -Force $wd | Out-Null
+$wtools = @('wasm-ld', 'llvm-ar', 'llvm-ranlib', 'llvm-nm', 'llvm-objcopy', 'llvm-strip', 'llvm-dwarfdump') | Where-Object { -not (Test-Path "$pfx\bin\$_.exe") }
+& $cxx --target=wasm32-unknown-unknown -nostdlib -std=c++26 -freflection -c "$PSScriptRoot\wasm.cpp" -o "$wd\wasm.o" 2>&1 | Select-Object -First 10
+$wr1 = $LASTEXITCODE
+if (Test-Path "$pfx\bin\wasm-ld.exe") { & "$pfx\bin\wasm-ld.exe" --no-entry --export-all "$wd\wasm.o" -o "$wd\wasm.wasm" 2>&1 | Select-Object -First 10; $wr2 = $LASTEXITCODE } else { $wr2 = 'no wasm-ld' }
+$magic = if (Test-Path "$wd\wasm.wasm") { -join ([IO.File]::ReadAllBytes("$wd\wasm.wasm")[0..3] | ForEach-Object { '{0:x2}' -f $_ }) } else { 'none' }
+"compile rc=$wr1 link rc=$wr2 magic=$magic missing tools=[$($wtools -join ', ')]"
+if ($wr1 -eq 0 -and $wr2 -eq 0 -and $magic -eq '0061736d' -and -not $wtools) { Verdict wasm ok } else { Verdict wasm FAIL }
+
 "== clang-format: a file with ^^{ } and a decorator, LLVM style, formatting twice changes nothing"
 $cf = "$pfx\bin\clang-format.exe"
 $fd = "$d\fmt"; New-Item -ItemType Directory -Force $fd | Out-Null

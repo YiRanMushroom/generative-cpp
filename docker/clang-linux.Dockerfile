@@ -75,8 +75,8 @@ RUN --mount=type=cache,id=ccache-linux,target=/ccache \
     export CCACHE_DIR=/ccache CCACHE_MAXSIZE=6G CCACHE_COMPRESS=1 CCACHE_SLOPPINESS=include_file_ctime,include_file_mtime,time_macros \
  && ccache -z \
  && { (p=0; while sleep 5; do u=$(free -m | awk '/^Mem:/{print $3}'); if [ "$u" -gt "$p" ]; then p=$u; echo $p > /tmp/peak; fi; done) & SAMPLER=$!; } \
- && PROJECTS=clang COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes;libclang;libclang-headers" \
- && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then PROJECTS="clang;clang-tools-extra"; COMPONENTS="$COMPONENTS;clangd"; fi \
+ && PROJECTS="clang;lld" COMPONENTS="clang;clang-scan-deps;clang-native-helper;clang-resource-headers;gcpp-package;runtimes;libclang;libclang-headers;lld;llvm-ar;llvm-ranlib;llvm-nm;llvm-objcopy;llvm-strip;llvm-dwarfdump" \
+ && if [ "$CLANG_TOOLS_EXTRA" = 1 ]; then PROJECTS="$PROJECTS;clang-tools-extra"; COMPONENTS="$COMPONENTS;clangd"; fi \
  && cmake -G Ninja -S /src/llvm-project/llvm -B /build \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
       -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -gline-tables-only -DNDEBUG" \
@@ -86,7 +86,7 @@ RUN --mount=type=cache,id=ccache-linux,target=/ccache \
       -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
       -DLLVM_ENABLE_PROJECTS="$PROJECTS" \
       -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind" \
-      -DLLVM_TARGETS_TO_BUILD=X86 \
+      -DLLVM_TARGETS_TO_BUILD="X86;WebAssembly" \
       -DLLVM_ENABLE_ASSERTIONS="$ASSERTIONS" \
       -DCLANG_USE_EXPERIMENTAL_CONST_INTERP="$CONST_INTERP" \
       -DBUILD_SHARED_LIBS=OFF \

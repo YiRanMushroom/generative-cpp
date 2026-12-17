@@ -142,6 +142,10 @@ jobs:
           $CXX -std=c++26 -freflection docker/smoke/hello.cpp -o h && ./h
           $CXX -std=c++26 -freflection -stdlib=libc++ docker/smoke/hello.cpp -o h2
           LD_LIBRARY_PATH=$P/lib/x86_64-unknown-linux-gnu ./h2
+          # The WebAssembly target and the tools emscripten runs (PKG-WASM-TARGET)
+          for t in wasm-ld llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-strip llvm-dwarfdump; do test -x $P/bin/$t || { echo "missing $t"; exit 1; }; done
+          $CXX --target=wasm32-unknown-unknown -nostdlib -std=c++26 -freflection -c docker/smoke/wasm.cpp -o wasm.o
+          $P/bin/wasm-ld --no-entry --export-all wasm.o -o wasm.wasm && test "$(head -c 4 wasm.wasm | od -An -tx1 | tr -d ' ')" = 0061736d
           GCPP_DIR=$P/lib/cmake/gcpp sh clang-src/clang/utils/token-injection/example/check.sh $CXX "$RUNNER_TEMP/example"
 
   # Smoke tests of the Clang Windows package on a Windows runner with Visual Studio:
