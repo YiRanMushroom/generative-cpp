@@ -65,6 +65,34 @@ foreach ($k in @(@{n = 'mingw'; x = @('-DCMAKE_EXPORT_COMPILE_COMMANDS=ON') }, @
   if ($out -eq '12' -and $noop) { Verdict "example-$n" ok } else { Verdict "example-$n" FAIL }
 }
 
+# Native code edited after a build (main 2026-12-16; FIX-NATIVE-2-IMPLIB-RESTAT, 5eab90cd04e5): only Windows has the
+# native library's import library, which an unchanged export set leaves as it was, so only here can an endless relink
+# show. A copy of the example is built, geo.cppm's native body edited (not its exports), built again; then a build and
+# the native step must have nothing to do.
+foreach ($k in @(@{n = 'mingw'; x = @() }, @{n = 'msvc'; x = @('-DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc') })) {
+  $n = $k.n; $b = "$d\edit-noop-$n"; $src = "$d\edit-noop-$n-src"
+  "== native edit, then no-op ($n): build, edit geo.cppm's native body, build, then nothing to do"
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  Copy-Item -Recurse $Example $src
+  cmake -G Ninja -B $b -S $src "-DCMAKE_CXX_COMPILER=$cxx" "-DCMAKE_PREFIX_PATH=$pp" @($k.x) *> "$b.configure.log"
+  if ($LASTEXITCODE -ne 0) { Get-Content "$b.configure.log" -Tail 20; Verdict "edit-noop-$n" FAIL configure; continue }
+  cmake --build $b *> "$b.build1.log"
+  if ($LASTEXITCODE -ne 0) { Select-String -Path "$b.build1.log" -Pattern 'error|FAILED' | Select-Object -First 10 | ForEach-Object Line; Verdict "edit-noop-$n" FAIL build; continue }
+  Add-Content "$src\geo.cppm" "// edited"
+  cmake --build $b *> "$b.build2.log"
+  if ($LASTEXITCODE -ne 0) { Select-String -Path "$b.build2.log" -Pattern 'error|FAILED' | Select-Object -First 10 | ForEach-Object Line; Verdict "edit-noop-$n" FAIL 'build after the edit'; continue }
+  $re = cmake --build $b 2>&1
+  $noop = ("$re" -match 'no work to do')
+  $nn = ninja -f "$b\gcpp\native.ninja" -n 2>&1
+  $nnoop = ("$nn" -match 'no work to do')
+  Lap "edit-noop-$n" $sw
+  if (-not $noop) { $re | Select-Object -Last 5 }
+  if (-not $nnoop) { $nn | Select-Object -Last 5 }
+  $r, $out = Run-App $b
+  "app rc=$r output=[$out] no-op-build=$noop native-step-no-op=$nnoop"
+  if ($noop -and $nnoop -and $out -eq '12') { Verdict "edit-noop-$n" ok } else { Verdict "edit-noop-$n" FAIL }
+}
+
 $tcf = "$pfx\lib\cmake\gcpp\gcpp-toolchain.cmake" -replace '\\', '/'
 foreach ($k in @(@{n = 'mingw'; x = @() }, @{n = 'msvc'; x = @('-DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc') })) {
   $n = $k.n; $b = "$d\toolchain-oldcmake-$n"
