@@ -28,6 +28,9 @@ $Starter = (Resolve-Path $Starter).Path
 if (-not $Work) { $Work = Join-Path ([IO.Path]::GetTempPath()) "gcpp-smoke-pkg-$PID" }
 New-Item -ItemType Directory -Force $Work | Out-Null
 $d = (Resolve-Path $Work).Path
+# The example is built from a private copy: the clangd row touches geo.cppm, and smoke-win may be building from the
+# same source beside this run (t237: the touch made smoke-win's mathc build see geo out of date).
+Copy-Item -Recurse -Force $Example "$d\example-src"; $Example = "$d\example-src"
 $T = [Diagnostics.Stopwatch]::StartNew()
 $verdicts = [ordered]@{}
 function Lap([string]$what, $sw) { "time $what = $([Math]::Round($sw.Elapsed.TotalSeconds))s" }
