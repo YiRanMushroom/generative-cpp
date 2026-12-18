@@ -216,7 +216,10 @@ jobs:
       - name: Smoke tests (lit part, import std, the example's project shapes)
         shell: pwsh
         run: |
-          & clang-src/clang/utils/token-injection/win/smoke-win.ps1 -Prefix $env:PREFIX -Tests clang-src/clang/test
+          # docker/smoke/known-stale.txt: known stale test expectations (main 2026-12-17), for a fork that has -Known
+          $sw = 'clang-src/clang/utils/token-injection/win/smoke-win.ps1'
+          $known = if (Select-String -Quiet -Pattern '\[string\]\$Known' $sw) { @('-Known', 'docker/smoke/known-stale.txt') } else { @() }
+          & $sw -Prefix $env:PREFIX -Tests clang-src/clang/test @known
           exit $LASTEXITCODE
 
       # The runner's CMake is 4.5 or later; CMake 3.31 runs the toolchain file's CMake < 4.5 branch (smoke-pkg -OldCMake).

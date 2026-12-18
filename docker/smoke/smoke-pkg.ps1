@@ -200,7 +200,7 @@ if ($verdicts['starter-native'] -ne 'ok') { Verdict crash-cases FAIL 'the starte
 elseif (-not (Select-String -Quiet -SimpleMatch $anchor $cfgp)) { Verdict crash-cases FAIL "src\cfg.cppm has no line '$anchor' to put the crash before" }
 else {
   $clean = Get-Content -Raw $cfgp
-  $cmd = (Get-Content $ccj | ConvertFrom-Json | Where-Object { $_.file -like '*main.cpp' }).command -replace ' -o \S+', ' -fsyntax-only'
+  $cmd = (Get-Content $ccj | ConvertFrom-Json | Where-Object { $_.file -like '*main.cpp' }).command -replace ' -o \S+', ' -fsyntax-only' -replace ' -c ', ' '
   $lines = @{ crash = '  if (path.size() > 1) *(volatile int *)nullptr = 1;'; abort = '  if (path.size() > 1) std::abort();'; assert = '  assert(path.size() < 1);' }
   $bad = 0
   foreach ($k in @('crash', 'abort', 'assert')) {

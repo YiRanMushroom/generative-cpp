@@ -1,0 +1,4 @@
+# Tests (paths relative to clang/test) whose Windows smoke failure is a known stale expectation: the test's
+# expected texts are out of date and the compiler's behavior was checked right by hand. Main 2026-12-17: such a
+# failure neither blocks nor re-cuts a tag; the owner's test fix goes into the next tag, then drop the line.
+# smoke-win.ps1 -Known reports them as KNOWN (and says when one passes again).
