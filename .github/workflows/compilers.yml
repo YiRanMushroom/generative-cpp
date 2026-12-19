@@ -2,7 +2,7 @@
 # (docker/clang-*.Dockerfile), smoke-tests both packages (the Windows one on windows-latest), uploads
 # them as artifacts and publishes them as a GitHub Release once both smoke tests passed.
 # workflow_dispatch with packages_from_run reruns only the smoke tests, on that run's packages
-# (no build, no release).
+# (no build); with release set it also publishes those packages once both smoke tests pass.
 #
 # Standard GitHub-hosted runner: 4 cores, 16 GB RAM, about 14 GB free disk (about 45 GB after
 # the "Free disk space" step). The Clang Linux build links with one job to stay within 16 GB.
@@ -18,8 +18,12 @@ on:
         description: Clang fork tag/commit/branch (empty = versions.env)
         default: ""
       packages_from_run:
-        description: Run id whose packages to smoke-test instead of building (no release)
+        description: Run id whose packages to smoke-test instead of building (no release unless release is set)
         default: ""
+      release:
+        description: With packages_from_run, publish that run's packages once both smoke tests pass
+        type: boolean
+        default: false
 
 # One run at a time: a later push waits for the running one instead of sharing runners with it
 # (GitHub keeps one waiting run; a newer push replaces a waiting one, never a running one).
@@ -218,7 +222,8 @@ jobs:
         run: |
           # docker/smoke/known-stale.txt: known stale test expectations (main 2026-12-17), for a fork that has -Known
           $sw = 'clang-src/clang/utils/token-injection/win/smoke-win.ps1'
-          $known = if (Select-String -Quiet -Pattern '\[string\]\$Known' $sw) { @('-Known', 'docker/smoke/known-stale.txt') } else { @() }
+          # A hashtable splat: an array splat passes '-Known' as a positional value (t237 CI bound it to -List).
+          $known = if (Select-String -Quiet -Pattern '\[string\]\$Known' $sw) { @{ Known = 'docker/smoke/known-stale.txt' } } else { @{} }
           & $sw -Prefix $env:PREFIX -Tests clang-src/clang/test @known
           exit $LASTEXITCODE
 
@@ -263,10 +268,14 @@ jobs:
   # Tag: clang-<Clang ref> (e.g. clang-ti-t178); a rerun of the same ref replaces the assets.
   release:
     needs: [build, clang-linux-smoke, clang-windows-smoke]
-    if: ${{ !inputs.packages_from_run }}
+    # build is skipped with packages_from_run, so the condition names the smoke results itself.
+    if: >-
+      ${{ !cancelled() && needs.clang-linux-smoke.result == 'success' && needs.clang-windows-smoke.result == 'success'
+      && (needs.build.result == 'success' || (inputs.packages_from_run && inputs.release)) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read  # download-artifact from the packages_from_run run
     steps:
       - uses: actions/checkout@v4
 
@@ -283,6 +292,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+          run-id: ${{ inputs.packages_from_run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Create or update release
         env:
@@ -293,7 +304,7 @@ jobs:
           TAG="${{ steps.tag.outputs.tag }}"
           NOTES="Generative C++ (gcpp) Clang compiler.
           Clang fork (clang-token-injection): ${{ steps.tag.outputs.clang }}
-          Built by run ${{ github.run_id }} from ${{ github.sha }}.
+          Built by run ${{ inputs.packages_from_run || github.run_id }} from ${{ github.sha }}.
           The Linux package unpacks to /opt (tar -C /opt -xf ...); the Windows package is an x86_64 mingw-w64 UCRT zip."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
