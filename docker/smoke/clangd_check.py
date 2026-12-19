@@ -1,5 +1,6 @@
 """Minimal clangd session on the gcpp example: open main.cpp, check diagnostics,
-rebuild after touching geo.cppm, edit main.cpp, check diagnostics again.
+rebuild after touching geo.cppm, edit main.cpp, check diagnostics again, then close and
+reopen main.cpp (it runs native code: closing it once asserted in clangd's native watcher, t237).
 usage: clangd_check.py <clangd.exe> <example src dir> <build dir>"""
 import json, os, pathlib, subprocess, sys, threading, time, queue
 
@@ -42,6 +43,8 @@ def send(method, params, req=False):
 def diags(version, timeout=300):
     end = time.time() + timeout
     while time.time() < end:
+        if p.poll() is not None and q.empty():   # clangd died: no diagnostics will come
+            return None
         try:
             m = q.get(timeout=5)
         except queue.Empty:
@@ -81,10 +84,29 @@ text2 = text + "\n// edited\nstatic int clangd_check_edit = 1;\n"
 send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 2}, "contentChanges": [{"text": text2}]})
 ok &= show("after rebuild + edit", diags(2))
 
-send("shutdown", None, True)
-send("exit", None)
+# Close and reopen: closing a file that ran native code drops its native dependencies.
+try:
+    send("textDocument/didClose", {"textDocument": {"uri": uri}})
+    send("textDocument/didOpen", {"textDocument": {"uri": uri, "languageId": "cpp", "version": 3, "text": text}})
+    ok &= show("close + reopen", diags(3))
+except OSError as e:
+    print(f"close + reopen: clangd gone ({e})"); ok = False
+if p.poll() is not None:
+    print(f"clangd exited with {p.returncode} after close; clangd-stderr.log:")
+    print(pathlib.Path(build, "clangd-stderr.log").read_text(errors="replace")[-2000:])
+    ok = False
+
+try:
+    send("shutdown", None, True)
+    send("exit", None)
+except OSError:
+    pass
 try:
     p.wait(timeout=20)
 except subprocess.TimeoutExpired:
     p.kill()
+try:
+    p.stdin.close()
+except OSError:
+    pass
 print("clangd-check=" + ("ok" if ok else "FAIL"))
